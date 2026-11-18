@@ -3169,9 +3169,8 @@ function buildZonesRapport(){
   const card=$("zonesrapcard6"); if(card) card.style.display="";
   const note=$("zonesrapnote6");
   const R=VD.zonesRapport;
-  if(note) note.textContent="DEBUG: VD="+(!!VD)+" zonesRapport="+(R?"ja":"nee")+(R?" zones="+((R.zones||[]).length):"");
-  if(!R){ if(note) note.textContent="zonesRapport data ontbreekt in VD (VD keys: "+Object.keys(VD||{}).join(",")+")"; return; }
-  if(!R.zones || !R.zones.length){ if(note) note.textContent="zonesRapport.zones is leeg, runId="+R.runId; return; }
+  if(!R){ if(note) note.textContent="zonesRapport data ontbreekt in VD"; return; }
+  if(!R.zones || !R.zones.length){ if(note) note.textContent="zonesRapport.zones is leeg"; return; }
   if(note) note.textContent="zones-run "+R.runId+" · V-checks "+(R.vChecksOk?"PASS":"FAIL")+" · "+R.zones.length+" zones";
   const kort=z=>({"Engelenburg West (Ritmeesterkwartier)":"Engelenburg West",
     "Bedrijventerrein Overgangszone":"Overgangszone","'t Franse Gat Noord":"'t Franse Gat N."}[z.naam]||z.naam);
