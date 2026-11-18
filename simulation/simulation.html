@@ -3181,14 +3181,14 @@ function buildZonesRapport(){
   tb.innerHTML="<tr><th></th><th>opp ha</th><th>panden</th><th>won.</th><th>≥2020</th><th>groen</th><th>verhard</th><th>water</th><th>bomen</th><th>GIO</th><th>grondw.</th></tr>";
   R.zones.forEach((z,i)=>{
     try{
-      const tr=document.createElement("tr"); tr.style.cursor="pointer";
+      const tr=document.createElement("tr"); tr.style.cursor="pointer"; tr.style.opacity="1"; tr.className="on";
       const nm=z.nulmeting||{};
       const gw=z.gwDekking==null?"—":(z.gwDekking+"%");
-      tr.innerHTML="<td style='text-align:left'>"+esc(kort(z))+"</td><td>"+num(z.oppHa,1)+"</td><td>"+
-        (nm.panden_bestand??"—")+"</td><td>"+(nm.woningen_verblijfsobjecten_proxy??"—")+"</td><td>"+
-        (nm.panden_bouwjaar_vanaf_2020??"—")+"</td><td>"+num(nm.begroeid_terrein_ha,2)+"</td><td>"+
-        num(nm.onbegroeid_terrein_ha,2)+"</td><td>"+num(nm.waterdeel_ha,2)+"</td><td>"+
-        (nm.vegetatieobject_punt??"—")+"</td><td>"+(z.nGioLagen??"—")+"</td><td>"+gw+"</td>";
+      tr.innerHTML="<td style='text-align:left;color:var(--ink,#e8ecf3)'>"+esc(kort(z))+"</td><td style='color:var(--ink,#e8ecf3)'>"+num(z.oppHa,1)+"</td><td style='color:var(--ink,#e8ecf3)'>"+
+        (nm.panden_bestand??"—")+"</td><td style='color:var(--ink,#e8ecf3)'>"+(nm.woningen_verblijfsobjecten_proxy??"—")+"</td><td style='color:var(--ink,#e8ecf3)'>"+
+        (nm.panden_bouwjaar_vanaf_2020??"—")+"</td><td style='color:var(--ink,#e8ecf3)'>"+num(nm.begroeid_terrein_ha,2)+"</td><td style='color:var(--ink,#e8ecf3)'>"+
+        num(nm.onbegroeid_terrein_ha,2)+"</td><td style='color:var(--ink,#e8ecf3)'>"+num(nm.waterdeel_ha,2)+"</td><td style='color:var(--ink,#e8ecf3)'>"+
+        (nm.vegetatieobject_punt??"—")+"</td><td style='color:var(--ink,#e8ecf3)'>"+(z.nGioLagen??"—")+"</td><td style='color:var(--ink,#e8ecf3)'>"+gw+"</td>";
       tr.onclick=()=>{
         (V6.zonePaths||[]).forEach(p2=>p2.style.strokeWidth="");
         const p=(V6.zonePaths||[])[i];
@@ -3202,8 +3202,8 @@ function buildZonesRapport(){
   det.innerHTML="<tr><th style='text-align:left'>deelgebied</th><th style='text-align:left'>top GIO-lagen (dekking)</th></tr>";
   R.zones.forEach(z=>{
     try{
-      const tr=document.createElement("tr");
-      tr.innerHTML="<td style='text-align:left'>"+esc(kort(z))+"</td><td style='text-align:left'>"+
+      const tr=document.createElement("tr"); tr.style.opacity="1"; tr.className="on";
+      tr.innerHTML="<td style='text-align:left;color:var(--ink,#e8ecf3)'>"+esc(kort(z))+"</td><td style='text-align:left;color:var(--ink,#e8ecf3)'>"+
         (z.top&&z.top.length? z.top.map(g=>esc(g.gio)+" <span style='color:var(--faint)'>("+g.dekkingPct+"%)</span>").join(" · ")
          :"<span style='color:var(--faint)'>(geen)</span>")+"</td>";
       det.appendChild(tr);
@@ -3223,8 +3223,8 @@ function buildKennisgraaf6(){
   if(tb){
     tb.innerHTML="<tr><th style='text-align:left'>type</th><th style='text-align:left'>knoop</th></tr>";
     (K.topNodes||[]).forEach(n=>{
-      const tr=document.createElement("tr");
-      tr.innerHTML="<td style='text-align:left;font-family:var(--mono);font-size:10px;color:var(--dim)'>"+esc(n.type)+"</td><td style='text-align:left'>"+esc(n.label)+"</td>";
+      const tr=document.createElement("tr"); tr.style.opacity="1"; tr.className="on";
+      tr.innerHTML="<td style='text-align:left;font-family:var(--mono);font-size:10px;color:var(--dim)'>"+esc(n.type)+"</td><td style='text-align:left;color:var(--ink,#e8ecf3)'>"+esc(n.label)+"</td>";
       tb.appendChild(tr);
     });
   }
