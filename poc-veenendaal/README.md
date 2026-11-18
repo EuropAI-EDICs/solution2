@@ -8,6 +8,7 @@ registraties (BAG + BGT via PDOK).
 | | |
 |---|---|
 | Canvas | [`docs/USE_CASE_VEENENDAAL_SPOORZONE.md`](../docs/USE_CASE_VEENENDAAL_SPOORZONE.md) |
+| Bestuurlijke notitie (databronnen & bevraging) | [`docs/POC_VEENENDAAL_DATABRONNEN_BESTUURLIJKE_NOTITIE.md`](../docs/POC_VEENENDAAL_DATABRONNEN_BESTUURLIJKE_NOTITIE.md) |
 | Gebiedsdefinitie + doelen | [`data/gebied.json`](data/gebied.json) (werkgrens, ankers, doelen uit het Toekomstbeeld) |
 | Patronen | nLDT Plane A-licht (gebiedscheck) · voeding voor Plane B (varianten) en Plane D (gebiedsafweging) — [`nldt/11`](../nldt/11-poc-patterns-scenarios-qa.md) |
 | Doctrine | *AI stelt voor · rekenlaag beslist · mens beslist* ([`docs/GENAI_SEAMS.md`](../docs/GENAI_SEAMS.md)) — deze engine is volledig deterministisch, geen LLM in de rekenketen |

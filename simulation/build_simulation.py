@@ -1333,6 +1333,7 @@ def build_veenendaal() -> dict:
     sweep = None
     zones_payload = None
     zones_rapport = None
+    kg = None
     sweep_dirs = sorted((VEENENDAAL_POC / "scenario-runs").glob("*-sweep"))
     if sweep_dirs:
         sdir = sweep_dirs[-1]  # nieuwste sweep = actueel
@@ -1391,6 +1392,28 @@ def build_veenendaal() -> dict:
                          "overlapHa": g["overlapHa"], "objecten": g["objecten"]}
                         for g in z["gio_lagen"][:3]],
             } for z in zdata["zones"]],
+        }
+
+    # kennisgraaf/v1 (kennisgraaf.py): nieuwste run, display-compact
+    kg = None
+    kg_dirs = sorted((VEENENDAAL_POC / "sttr-runs").glob("*-kennisgraaf"))
+    if kg_dirs:
+        kgdata = json.loads((kg_dirs[-1] / "kennisgraaf.json").read_text(encoding="utf-8"))
+        nodes = kgdata.get("nodes", [])
+        edges = kgdata.get("edges", [])
+        by_type = {}
+        for n in nodes:
+            by_type.setdefault(n.get("type", "?"), []).append(n)
+        kg = {
+            "runId": kgdata.get("runId") or kg_dirs[-1].name,
+            "contract": kgdata.get("contract", "kennisgraaf/v1"),
+            "nNodes": len(nodes), "nEdges": len(edges),
+            "types": {t: len(v) for t, v in sorted(by_type.items())},
+            "koppelgaten": kgdata.get("koppelgaten", []),
+            "topNodes": [
+                {"id": n.get("id"), "type": n.get("type"), "label": n.get("label", n.get("id"))}
+                for n in nodes[:12]
+            ],
         }
 
     # --- het loket (STTR/RTR) + scenario-kruising: nieuwste runs, optioneel ---
@@ -1509,6 +1532,7 @@ def build_veenendaal() -> dict:
         "sweep": sweep,
         "zones": zones_payload,
         "zonesRapport": zones_rapport,
+        "kennisgraaf": kg,
         "loket": loket,
         "map": {"groen": groen, "verhard": verhard, "water": water,
                 "spoor": spoor, "panden": panden, "bomen": bomen},
