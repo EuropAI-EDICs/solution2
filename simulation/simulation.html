@@ -3170,36 +3170,43 @@ function buildZonesRapport(){
   const note=$("zonesrapnote6");
   const R=VD.zonesRapport;
   if(!R){ if(note) note.textContent="zonesRapport data ontbreekt in VD"; return; }
-  if(note) note.textContent="zones-run "+R.runId+" · V-checks "+(R.vChecksOk?"PASS":"FAIL")+
-    " · GIO-dekking = overlap als % van de zone · klik een rij = zone op de kaart";
+  if(!R.zones || !R.zones.length){ if(note) note.textContent="zonesRapport.zones is leeg"; return; }
+  if(note) note.textContent="zones-run "+R.runId+" · V-checks "+(R.vChecksOk?"PASS":"FAIL")+" · "+R.zones.length+" zones";
   const kort=z=>({"Engelenburg West (Ritmeesterkwartier)":"Engelenburg West",
     "Bedrijventerrein Overgangszone":"Overgangszone","'t Franse Gat Noord":"'t Franse Gat N."}[z.naam]||z.naam);
   const tb=$("zonesrap6");
+  if(!tb) return;
+  const num=(v,d)=>{ const n=Number(v); return isNaN(n)?"—":n.toFixed(d); };
   tb.innerHTML="<tr><th></th><th>opp ha</th><th>panden</th><th>won.</th><th>≥2020</th><th>groen</th><th>verhard</th><th>water</th><th>bomen</th><th>GIO</th><th>grondw.</th></tr>";
   R.zones.forEach((z,i)=>{
-    const tr=document.createElement("tr"); tr.style.cursor="pointer";
-    const gw=z.gwDekking==null?"—":(z.gwDekking+"%");
-    tr.innerHTML="<td style='text-align:left'>"+esc(kort(z))+"</td><td>"+z.oppHa.toFixed(1)+"</td><td>"+
-      z.nulmeting.panden_bestand+"</td><td>"+z.nulmeting.woningen_verblijfsobjecten_proxy+"</td><td>"+
-      z.nulmeting.panden_bouwjaar_vanaf_2020+"</td><td>"+z.nulmeting.begroeid_terrein_ha.toFixed?z.nulmeting.begroeid_terrein_ha.toFixed(2):z.nulmeting.begroeid_terrein_ha+"</td><td>"+
-      (z.nulmeting.onbegroeid_terrein_ha.toFixed?z.nulmeting.onbegroeid_terrein_ha.toFixed(2):z.nulmeting.onbegroeid_terrein_ha)+"</td><td>"+
-      (z.nulmeting.waterdeel_ha.toFixed?z.nulmeting.waterdeel_ha.toFixed(2):z.nulmeting.waterdeel_ha)+"</td><td>"+
-      z.nulmeting.vegetatieobject_punt+"</td><td>"+z.nGioLagen+"</td><td>"+gw+"</td>";
-    tr.onclick=()=>{
-      (V6.zonePaths||[]).forEach(p2=>p2.style.strokeWidth="");
-      const p=(V6.zonePaths||[])[i];
-      if(p){p.style.strokeWidth="4";}
-    };
-    tb.appendChild(tr);
+    try{
+      const tr=document.createElement("tr"); tr.style.cursor="pointer";
+      const nm=z.nulmeting||{};
+      const gw=z.gwDekking==null?"—":(z.gwDekking+"%");
+      tr.innerHTML="<td style='text-align:left'>"+esc(kort(z))+"</td><td>"+num(z.oppHa,1)+"</td><td>"+
+        (nm.panden_bestand??"—")+"</td><td>"+(nm.woningen_verblijfsobjecten_proxy??"—")+"</td><td>"+
+        (nm.panden_bouwjaar_vanaf_2020??"—")+"</td><td>"+num(nm.begroeid_terrein_ha,2)+"</td><td>"+
+        num(nm.onbegroeid_terrein_ha,2)+"</td><td>"+num(nm.waterdeel_ha,2)+"</td><td>"+
+        (nm.vegetatieobject_punt??"—")+"</td><td>"+(z.nGioLagen??"—")+"</td><td>"+gw+"</td>";
+      tr.onclick=()=>{
+        (V6.zonePaths||[]).forEach(p2=>p2.style.strokeWidth="");
+        const p=(V6.zonePaths||[])[i];
+        if(p){p.style.strokeWidth="4";}
+      };
+      tb.appendChild(tr);
+    }catch(e){ console.error("zone row fout:",e,z); }
   });
   const det=$("zonesrapdet6");
+  if(!det) return;
   det.innerHTML="<tr><th style='text-align:left'>deelgebied</th><th style='text-align:left'>top GIO-lagen (dekking)</th></tr>";
   R.zones.forEach(z=>{
-    const tr=document.createElement("tr");
-    tr.innerHTML="<td style='text-align:left'>"+esc(kort(z))+"</td><td style='text-align:left'>"+
-      (z.top&&z.top.length? z.top.map(g=>esc(g.gio)+" <span style='color:var(--faint)'>("+g.dekkingPct+"%)</span>").join(" · ")
-       :"<span style='color:var(--faint)'>(geen)</span>")+"</td>";
-    det.appendChild(tr);
+    try{
+      const tr=document.createElement("tr");
+      tr.innerHTML="<td style='text-align:left'>"+esc(kort(z))+"</td><td style='text-align:left'>"+
+        (z.top&&z.top.length? z.top.map(g=>esc(g.gio)+" <span style='color:var(--faint)'>("+g.dekkingPct+"%)</span>").join(" · ")
+         :"<span style='color:var(--faint)'>(geen)</span>")+"</td>";
+      det.appendChild(tr);
+    }catch(e){ console.error("det row fout:",e); }
   });
 }
 function buildKennisgraaf6(){
