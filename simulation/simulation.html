@@ -3166,9 +3166,10 @@ function vPaintNieuw(){
   if(knop) knop.classList.add("on");
 }
 function buildZonesRapport(){
-  const R=VD.zonesRapport; if(!R) return;
   const card=$("zonesrapcard6"); if(card) card.style.display="";
   const note=$("zonesrapnote6");
+  const R=VD.zonesRapport;
+  if(!R){ if(note) note.textContent="zonesRapport data ontbreekt in VD"; return; }
   if(note) note.textContent="zones-run "+R.runId+" · V-checks "+(R.vChecksOk?"PASS":"FAIL")+
     " · GIO-dekking = overlap als % van de zone · klik een rij = zone op de kaart";
   const kort=z=>({"Engelenburg West (Ritmeesterkwartier)":"Engelenburg West",
@@ -3202,9 +3203,10 @@ function buildZonesRapport(){
   });
 }
 function buildKennisgraaf6(){
-  const K=VD.kennisgraaf; if(!K) return;
   const card=$("kgcard6"); if(card) card.style.display="";
   const note=$("kgnote6");
+  const K=VD.kennisgraaf;
+  if(!K){ if(note) note.textContent="kennisgraaf data ontbreekt in VD"; return; }
   if(note) note.textContent="run "+K.runId+" · contract "+K.contract+" · "+K.nNodes+" knopen · "+K.nEdges+" relaties";
   const stats=$("kg6stats");
   if(stats) stats.innerHTML=Object.entries(K.types).map(([t,n])=>
