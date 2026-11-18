@@ -3005,6 +3005,7 @@ function gentRandomKot(intern){
 buildRail1(); buildStatic1(); sim1=makeSim1(); buildSim2();
 /* ================================================================ Veenendaal · Spoorzone gebiedscheck (view 6) */
 const VD = DATA.veenendaal;
+if(!VD){ const d=document.getElementById('zonesrapnote6'); if(d) d.textContent='DATA.veenendaal ontbreekt — parse fout in DATA object'; }
 const VSTAGES6 = [
   ["intake / werkgrens","poc-veenendaal/data/gebied.json"],
   ["BAG pand","api.pdok.nl/kadaster/bag/ogc/v2"],
@@ -3399,7 +3400,15 @@ function buildLoket6(){
     <div style="font-size:10px;color:var(--faint);margin-top:6px">${esc(L.grens||"")}</div>`;
 }
 function buildStatic6(){
-  buildMap6(); buildLegend6(); buildTelemetry6(); vdZones(null); buildLoket6(); buildZonesRapport(); buildKennisgraaf6();
+  if(!VD){ ["zonesrapnote6","kgnote6"].forEach(id=>{const e=document.getElementById(id); if(e) e.textContent="DATA.veenendaal ontbreekt";}); return; }
+  // Elke functie los aanroepen zodat een error in de ene de rest niet blokkeert
+  try{ buildZonesRapport(); }catch(e){ const n=document.getElementById('zonesrapnote6'); if(n) n.textContent="buildZonesRapport FAALDE: "+e.message; console.error(e); }
+  try{ buildKennisgraaf6(); }catch(e){ const n=document.getElementById('kgnote6'); if(n) n.textContent="buildKennisgraaf6 FAALDE: "+e.message; console.error(e); }
+  try{ buildMap6(); }catch(e){ console.error("buildMap6:",e); }
+  try{ buildLegend6(); }catch(e){ console.error("buildLegend6:",e); }
+  try{ buildTelemetry6(); }catch(e){ console.error("buildTelemetry6:",e); }
+  try{ vdZones(null); }catch(e){ console.error("vdZones:",e); }
+  try{ buildLoket6(); }catch(e){ console.error("buildLoket6:",e); }
   document.querySelectorAll("#levels6 .lvl").forEach(l=>l.classList.remove("pass","pending"));
   document.querySelectorAll("#doel6 tr").forEach(r=>r.classList.remove("on"));
   document.querySelectorAll("#dedup6 .fill").forEach(f=>f.style.width="0%");
