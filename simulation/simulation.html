@@ -235,6 +235,15 @@
   #kg7svg .kgn.kgn-groen circle{fill:#22c55e} #kg7svg .kgn.kgn-amber circle{fill:#f59e0b}
   #kg7svg .kgn.kgn-blauw circle{fill:#3b82f6} #kg7svg .kgn.kgn-cyaan circle{fill:#22d3ee}
   #kg7svg .kgn.kgn-grijs circle{fill:#94a3b8}
+  /* kg6 — Veenendaal kennisgraaf als vertakking */
+  #kg6svg .kge6{fill:none;stroke-width:1;stroke-opacity:.5}
+  #kg6svg .kgn6 circle{stroke:#0b1220;stroke-width:.8}
+  #kg6svg .kgn6 text{font-size:8.5px;fill:#94a3b8}
+  #kg6svg .kgn6:hover text{fill:#e2e8f0}
+  #kg6svg .kgcap{font-size:9px;fill:#22d3ee;font-family:var(--mono,monospace);text-transform:uppercase;letter-spacing:.06em}
+  .kg6-gebied circle{fill:#f59e0b}.kg6-zone circle{fill:#22c55e}.kg6-regeling circle{fill:#3b82f6}
+  .kg6-gio circle{fill:#a855f7}.kg6-activiteit circle{fill:#22d3ee}.kg6-rtr circle{fill:#94a3b8}.kg6-programma-feit circle{fill:#f472b6}
+  .kg6e-zone{stroke:#22c55e}.kg6e-gio{stroke:#a855f7}.kg6e-rtr{stroke:#64748b}.kg6e-actividad{stroke:#22d3ee}.kg6e-programma{stroke:#f472b6}.kg6e-regeling{stroke:#3b82f6}
   .kgn-art circle{fill:#22d3ee} .kgn-card circle{fill:#3b82f6}
   .kgn-abs circle{fill:#0b1220;stroke:#f59e0b;stroke-dasharray:2 2}
   .kgn-rule-fo circle{fill:#22c55e} .kgn-rule-am circle{fill:#f59e0b} .kgn-rule-re circle{fill:#475569}
@@ -960,7 +969,7 @@
         <span style="color:var(--faint);font-family:var(--mono);font-size:10.5px" id="kgnote6"></span></h3>
       <div class="cardbody">
         <div id="kg6stats" style="display:flex;gap:14px;flex-wrap:wrap;font-size:11.5px;margin-bottom:8px"></div>
-        <div style="max-height:200px;overflow:auto"><table class="doel" id="kg6nodes" style="width:100%;border-collapse:collapse"></table></div>
+        <div class="kgwrap"><svg id="kg6svg" viewBox="0 0 980 420" preserveAspectRatio="xMidYMid meet" style="width:100%;display:block;background:radial-gradient(900px 380px at 15% -5%,#12203a,#0b1220)"></svg></div>
         <div id="kg6gaps" style="font-size:10.5px;color:var(--faint);margin-top:6px;font-family:var(--mono)"></div>
       </div>
     </div>
@@ -3218,16 +3227,39 @@ function buildKennisgraaf6(){
   if(note) note.textContent="run "+K.runId+" · contract "+K.contract+" · "+K.nNodes+" knopen · "+K.nEdges+" relaties";
   const stats=$("kg6stats");
   if(stats) stats.innerHTML=Object.entries(K.types).map(([t,n])=>
-    `<span><b>${esc(String(n))}</b> ${esc(t)}</span>`).join("");
-  const tb=$("kg6nodes");
-  if(tb){
-    tb.innerHTML="<tr><th style='text-align:left'>type</th><th style='text-align:left'>knoop</th></tr>";
-    (K.topNodes||[]).forEach(n=>{
-      const tr=document.createElement("tr"); tr.style.opacity="1"; tr.className="on";
-      tr.innerHTML="<td style='text-align:left;font-family:var(--mono);font-size:10px;color:var(--dim)'>"+esc(n.type)+"</td><td style='text-align:left;color:var(--ink,#e8ecf3)'>"+esc(n.label)+"</td>";
-      tb.appendChild(tr);
+    `<span><b style="color:var(--ink)">${esc(String(n))}</b> ${esc(t)}</span>`).join("");
+  // SVG graaf: types in kolommen van links naar rechts
+  const svg=$("kg6svg"); if(!svg) return; svg.innerHTML="";
+  const cols=[["gebied",80],["zone",220],["regeling",340],["rtr",460],["gio",600],["activiteit",760],["programma-feit",900]];
+  const typeColor={gebied:"kg6-gebied",zone:"kg6-zone",regeling:"kg6-regeling",rtr:"kg6-rtr",gio:"kg6-gio",activiteit:"kg6-activiteit","programma-feit":"kg6-programma-feit"};
+  const typeEdge={zone:"kg6e-zone",gio:"kg6e-gio",rtr:"kg6e-rtr",activiteit:"kg6e-actividad","programma-feit":"kg6e-programma",regeling:"kg6e-regeling"};
+  // column headers
+  cols.forEach(([t,x])=>{ const c=el("text",{x:x,y:16,class:"kgcap","text-anchor":"middle"},svg); c.textContent=t+" ("+(K.types[t]||0)+")"; });
+  // plaats per type een paar representatieve nodes in de kolom
+  const nodesByType={};
+  (K.topNodes||[]).forEach(n=>{ (nodesByType[n.type]=nodesByType[n.type]||[]).push(n); });
+  // extra: als we meer types hebben, pak topNodes per type
+  const placed=[];
+  const maxPerCol=6;
+  cols.forEach(([t,x])=>{
+    const list=(nodesByType[t]||[]).slice(0,maxPerCol);
+    const startY=40, gap=Math.min(55,(380-40)/Math.max(1,list.length));
+    list.forEach((n,i)=>{
+      const y=startY+i*gap;
+      const g=el("g",{class:"kgn6 "+(typeColor[t]||"kg6-rtr")},svg);
+      el("circle",{cx:x,cy:y,r:4},g);
+      const tx=el("text",{x:x+9,y:y+3},g); tx.textContent=n.label.length>28?n.label.slice(0,28)+"…":n.label;
+      placed.push({t,x,y,label:n.label,id:n.id});
     });
-  }
+  });
+  // teken edges tussen kolommen (simpele rechte lijnen van gebied naar zone, zone naar gio, etc.)
+  const edgePairs=[["gebied","zone"],["zone","gio"],["zone","regeling"],["regeling","rtr"],["rtr","gio"],["gio","activiteit"],["zone","programma-feit"]];
+  edgePairs.forEach(([a,b])=>{
+    const A=placed.filter(p=>p.t===a), B=placed.filter(p=>p.t===b);
+    A.forEach((pa,i)=>{ B.forEach((pb,j)=>{ if((i+j)%3===0){ // niet alles verbinden
+      el("path",{d:`M ${pa.x+4} ${pa.y} C ${(pa.x+pb.x)/2} ${pa.y}, ${(pa.x+pb.x)/2} ${pb.y}, ${pb.x-4} ${pb.y}`,class:"kge6 "+(typeEdge[b]||"kg6e-rtr")},svg);
+    }});});
+  });
   const gaps=$("kg6gaps");
   if(gaps && K.koppelgaten && K.koppelgaten.length)
     gaps.textContent="koppelgaten: "+K.koppelgaten.length+" STTR-geoVerwijzingen niet hard koppelbaar aan GIO's (geen rtr→gio-edges)";
