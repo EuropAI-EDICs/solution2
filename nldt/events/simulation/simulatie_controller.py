@@ -1,0 +1,212 @@
+"""Bedieningslogica voor de interactieve kaart-simulatie (stdlib-only).
+
+De controller omklem PeilSimulator + LLMEventAgent met een beheerste
+simulatieloop en een thread-safe snapshot voor de HTTP-API. Netwerkcode
+hoort hier niet: die zit in kaart_server.py.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import sys
+import threading
+from pathlib import Path
+from typing import Any
+
+SIM_DIR = Path(__file__).resolve().parent
+NLDT_ROOT = SIM_DIR.parent.parent
+DEFAULT_ARCHIVE = NLDT_ROOT.parent / "poc-rijnland-gwt" / "data" / "gwt" / "gwt.json"
+for _p in (str(SIM_DIR), str(NLDT_ROOT)):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
+
+from llm_event_agent import LLMEventAgent  # noqa: E402
+from kaart_demo import load_station_coords  # noqa: E402
+from rijnland_peil_simulator import (  # noqa: E402
+    PeilSimulator,
+    REAL_STATIONS,
+    STATION_METADATA,
+    WeatherScenario,
+)
+from services.mcp_servers.events import (  # noqa: E402
+    MemoryEventBus,
+    get_event_bus,
+    set_event_bus,
+)
+
+logger = logging.getLogger(__name__)
+
+SCENARIOS = [s.value for s in WeatherScenario]
+MIN_TEMPO, MAX_TEMPO = 1.0, 600.0
+BUI_CURVE = [0.0, 4.0, 8.0, 10.0, 6.0, 2.0]  # piek 10 mm/u in ronde 4
+BUI_ROUNDES = len(BUI_CURVE)
+BUI_PIEK_MM_U = max(BUI_CURVE)
+MEET_TYPES = ("ldt.peil.measurement", "ldt.peil.analysis")
+
+
+class FoutArgument(ValueError):
+    """Ongeldige API-input → HTTP 400."""
+
+
+class BuiActief(RuntimeError):
+    """Piekbui al actief → HTTP 409."""
+
+
+class SimulatieController:
+    """Bestuurt simulator + agent en houdt thread-safe simulatiestatus."""
+
+    def __init__(
+        self,
+        *,
+        stations: list[str] | None = None,
+        scenario: str = "rain",
+        tempo: float = 60.0,
+        interval_min: float = 5.0,
+        start_depth: float = 0.45,
+        archive: Path = DEFAULT_ARCHIVE,
+    ):
+        stations = list(stations or REAL_STATIONS[:3])
+        if scenario not in SCENARIOS:
+            raise FoutArgument(f"onbekend scenario: {scenario}")
+        if not MIN_TEMPO <= float(tempo) <= MAX_TEMPO:
+            raise FoutArgument(f"tempo buiten {MIN_TEMPO}–{MAX_TEMPO}")
+
+        self._lock = threading.Lock()
+        set_event_bus(MemoryEventBus())
+        self._bus = get_event_bus()
+
+        self._sim = PeilSimulator(
+            stations=stations, scenario=WeatherScenario(scenario), speed=1.0
+        )
+        # Demo-start dicht boven de ingress-drempel, zoals in kaart_demo.py
+        for code in stations:
+            surface = STATION_METADATA.get(code, {}).get("surface_level", 0.0)
+            self._sim.station_state[code]["current_level"] = round(
+                surface - start_depth, 3
+            )
+        self._agent = LLMEventAgent(llm_provider="local")
+        self._coords = load_station_coords(archive, stations)
+        self._cursors: dict[str, str | None] = {t: None for t in MEET_TYPES}
+        self._series: dict[str, list[dict[str, Any]]] = {}
+        self._analyses: dict[str, dict[str, Any]] = {}
+
+        self.stations = stations
+        self.scenario = scenario
+        self.tempo = float(tempo)
+        self.interval_min = float(interval_min)
+        self.ronde = 0
+        self._draait = False
+        self._thread: threading.Thread | None = None
+        self._bui_ronde: int | None = None
+        self._pending_scenario: str | None = None
+        self._regen = 0.0
+        self._regen_hist: list[float] = []
+
+    async def step(self) -> int:
+        """Eén simulatieronde: metingen genereren en de agent laten
+        analyseren. De loop én de tests gebruiken dezezelfde stap."""
+        with self._lock:
+            self.ronde += 1
+            bui = self._bui_ronde
+        force_rain = self._bui_regen(bui) if bui is not None else None
+
+        await self._sim.generate_measurements(force_rain=force_rain)
+
+        events, self._cursors["ldt.peil.measurement"] = await self._bus.poll(
+            "ldt.peil.measurement", self._cursors["ldt.peil.measurement"], limit=100
+        )
+        for event in events:
+            data = event.data
+            self._series.setdefault(data["station_id"], []).append({
+                "t": data["timestamp"][11:19],
+                "level": data["water_level"],
+                "depth": data["depth_m_mv"],
+            })
+            await self._agent.process_event(event)
+
+        analyses, self._cursors["ldt.peil.analysis"] = await self._bus.poll(
+            "ldt.peil.analysis", self._cursors["ldt.peil.analysis"], limit=100
+        )
+        for analyse in analyses:
+            self._analyses[analyse.data["station_id"]] = analyse.data
+
+        with self._lock:
+            self._regen = self._sim.weather_state["rain_intensity"]
+            self._regen_hist.append(self._regen)
+            if bui is not None:
+                self._bui_ronde += 1
+                if self._bui_ronde >= BUI_ROUNDES:
+                    self._bui_ronde = None
+                    if self._pending_scenario:
+                        self._pas_scenario_toe(self._pending_scenario)
+        return self.ronde
+
+    def start(self) -> None:
+        """Start de simulatieloop in een eigen thread (idempotent)."""
+        with self._lock:
+            if self._draait:
+                return
+            self._draait = True
+        if self._thread and self._thread.is_alive():
+            return
+        self._thread = threading.Thread(target=self._loop, daemon=True)
+        self._thread.start()
+
+    def pause(self) -> None:
+        """Pauzeer: de loop stopt na de huidige stap; staat blijft staan."""
+        with self._lock:
+            self._draait = False
+
+    def _loop(self) -> None:
+        async def loop():
+            while True:
+                with self._lock:
+                    if not self._draait:
+                        return
+                await self.step()
+                with self._lock:
+                    if not self._draait:
+                        return
+                    slaap = self.interval_min * 60 / self.tempo
+                if slaap > 0:
+                    await asyncio.sleep(slaap)
+
+        asyncio.run(loop())
+
+    def snapshot(self) -> dict[str, Any]:
+        """Thread-safe state-dict voor /api/state."""
+        with self._lock:
+            stations = []
+            for code in self.stations:
+                coords = self._coords.get(code, {})
+                serie = list(self._series.get(code, []))
+                laatste = serie[-1] if serie else None
+                analyse = self._analyses.get(code) or {}
+                stations.append({
+                    "code": code,
+                    "naam": coords.get("name", code),
+                    "polder": coords.get("polder", ""),
+                    "lat": coords.get("lat"),
+                    "lon": coords.get("lon"),
+                    "serie": serie,
+                    "laatste": (None if laatste is None else {
+                        "level": laatste["level"],
+                        "depth": laatste["depth"],
+                        "tijdstip": laatste["t"],
+                        "trend": analyse.get("trend"),
+                        "risk": analyse.get("risk_level"),
+                        "advies": analyse.get("recommendation"),
+                        "reden": analyse.get("reasoning"),
+                    }),
+                })
+            return {
+                "ronde": self.ronde,
+                "draait": self._draait,
+                "scenario": self.scenario,
+                "tempo": self.tempo,
+                "interval_min": self.interval_min,
+                "regen_mm_u": self._regen,
+                "bui_actief": self._bui_ronde is not None,
+                "stations": stations,
+            }
