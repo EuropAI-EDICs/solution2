@@ -117,3 +117,61 @@ def test_scenario_tijdens_bui_wint_na_afloop(controller):
     for _ in range(4):                        # bui afmaken
         asyncio.run(controller.step())
     assert controller._sim.scenario is WeatherScenario.DROUGHT
+
+
+@pytest.fixture()
+def server(controller):
+    from kaart_server import make_server
+    httpd = make_server(controller, host="127.0.0.1", port=0)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{httpd.server_address[1]}"
+    httpd.shutdown()
+
+
+def _get(url: str):
+    with urllib.request.urlopen(url, timeout=5) as r:
+        status, text = r.status, r.read().decode()
+    try:  # JSON-endpoints parsen; HTML-pagina's blijven string
+        return status, json.loads(text)
+    except json.JSONDecodeError:
+        return status, text
+
+
+def _post(url: str, body: dict | None = None):
+    data = json.dumps(body or {}).encode()
+    req = urllib.request.Request(
+        url, data=data, headers={"content-type": "application/json"}
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=5) as r:
+            return r.status, json.loads(r.read().decode())
+    except urllib.error.HTTPError as exc:
+        return exc.code, json.loads(exc.read().decode())
+
+
+def test_get_pagina_en_state(server):
+    status, html = _get(server + "/")
+    assert status == 200 and "api/state" in html
+    status, state = _get(server + "/api/state")
+    assert status == 200 and state["stations"] and "draait" in state
+
+
+def test_post_endpoints_en_foutpaden(server):
+    status, _ = _post(server + "/api/scenario", {"name": "storm"})
+    assert status == 200
+    status, body = _post(server + "/api/scenario", {"name": "x"})
+    assert status == 400 and "error" in body
+    status, _ = _post(server + "/api/tempo", {"value": 120})
+    assert status == 200
+    status, _ = _post(server + "/api/tempo", {"value": 0})
+    assert status == 400
+    status, _ = _post(server + "/api/bui")
+    assert status == 200
+    status, _ = _post(server + "/api/bui")
+    assert status == 409
+    status, _ = _post(server + "/api/start")
+    assert status == 200
+    status, _ = _post(server + "/api/pause")
+    assert status == 200
+    status, _ = _post(server + "/onbekend")
+    assert status == 404
