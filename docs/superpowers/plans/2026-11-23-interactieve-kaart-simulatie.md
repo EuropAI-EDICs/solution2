@@ -183,8 +183,9 @@ def test_start_en_pause(controller):
         "loop kwam niet op gang"
     controller.pause()
     assert _wacht_tot(lambda: not controller.snapshot()["draait"])
+    time.sleep(1.0)  # een lopende stap mag nog afronden
     ronde = controller.snapshot()["ronde"]
-    time.sleep(1.5)  # > max. resterende slaap (0,5 s) + stap
+    time.sleep(1.0)  # > max. resterende slaap (0,5 s) — ronde moet nu stabiel zijn
     assert controller.snapshot()["ronde"] == ronde, "ronde liep door na pauze"
 ```
 
