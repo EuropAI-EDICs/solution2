@@ -54,10 +54,10 @@ paginarefresh. De kaart (markers, sidebar, sparklines) werkt live bij.
 
 ### Piekbui
 
-`inject_bui()` activeert een curve van 6 rondes: regenintensiteit loopt
-lineair op naar 10 mm/u (ronde 3) en weer af naar 0 (RainEventSimulator-
-vorm). Daarna keert het scenario-weer terug; een scenario-wissel tijdens
-een bui wint na afloop van de bui.
+`inject_bui()` activeert een vaste curve van 6 rondes: 0 → 4 → 8 → 10 mm/u
+(piek in ronde 4) → 6 → 2 mm/u; daarna neemt het gekozen scenario het weer
+over. Een scenario-wissel tijdens een bui wordt toegepast zodra de bui
+afloopt (en toont direct als keuze in de knoppenbalk).
 
 ## Foutafhandeling
 
