@@ -1,0 +1,833 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Rijnland MCP Events Simulatie</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            background: #0a0a1a;
+            color: #e0e0e0;
+            min-height: 100vh;
+            padding: 20px;
+        }
+        
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+        
+        header {
+            text-align: center;
+            padding: 30px;
+            margin-bottom: 30px;
+            border-radius: 15px;
+            background: rgba(255, 255, 255, 0.02);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        
+        h1 {
+            font-size: 2.5rem;
+            color: #00d4ff;
+            margin-bottom: 10px;
+        }
+        
+        .subtitle {
+            color: #a0a0a0;
+            margin-bottom: 15px;
+        }
+        
+        .badge {
+            display: inline-block;
+            padding: 6px 12px;
+            background: rgba(0, 212, 255, 0.1);
+            border: 1px solid #00d4ff;
+            border-radius: 15px;
+            font-size: 0.8rem;
+            color: #00d4ff;
+            margin: 0 5px;
+        }
+        
+        .controls {
+            display: flex;
+            gap: 15px;
+            flex-wrap: wrap;
+            margin-bottom: 30px;
+        }
+        
+        .control-group {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+        }
+        
+        select, button, input {
+            padding: 10px 15px;
+            background: #1a1a2e;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 8px;
+            color: #e0e0e0;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            font-size: 1rem;
+        }
+        
+        select option {
+            background: #1a1a2e;
+            color: #e0e0e0;
+        }
+        
+        button {
+            background: linear-gradient(135deg, #00d4ff, #0099cc);
+            color: #0a0a1a;
+            border: none;
+            cursor: pointer;
+            font-weight: 600;
+            transition: all 0.3s;
+        }
+        
+        button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 0 20px rgba(0, 212, 255, 0.3);
+        }
+        
+        button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+        
+        .stats {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 15px;
+            margin-bottom: 30px;
+        }
+        
+        .stat-card {
+            background: rgba(255, 255, 255, 0.02);
+            padding: 20px;
+            border-radius: 15px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            text-align: center;
+        }
+        
+        .stat-icon {
+            font-size: 2rem;
+            margin-bottom: 10px;
+        }
+        
+        .stat-value {
+            font-size: 2rem;
+            font-weight: 700;
+            color: #00d4ff;
+        }
+        
+        .stat-label {
+            color: #a0a0a0;
+            font-size: 0.85rem;
+            text-transform: uppercase;
+            margin-top: 5px;
+        }
+        
+        .panel {
+            background: rgba(255, 255, 255, 0.02);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 15px;
+            padding: 20px;
+            margin-bottom: 20px;
+        }
+        
+        .panel-title {
+            font-size: 1.3rem;
+            margin-bottom: 15px;
+            color: #e0e0e0;
+        }
+        
+        .event-list {
+            max-height: 300px;
+            overflow-y: auto;
+        }
+        
+        .event-list::-webkit-scrollbar {
+            width: 6px;
+        }
+        
+        .event-list::-webkit-scrollbar-track {
+            background: #1a1a2e;
+            border-radius: 3px;
+        }
+        
+        .event-list::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.2);
+            border-radius: 3px;
+        }
+        
+        .event-item {
+            padding: 12px;
+            margin-bottom: 8px;
+            background: #1a1a2e;
+            border-radius: 8px;
+            border-left: 4px solid #00d4ff;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        
+        .event-item:hover {
+            background: rgba(0, 212, 255, 0.05);
+            transform: translateX(5px);
+        }
+        
+        .event-item.critical { border-left-color: #ff4757; }
+        .event-item.high { border-left-color: #ff6b6b; }
+        .event-item.medium { border-left-color: #ffd166; }
+        .event-item.low { border-left-color: #4caf50; }
+        
+        .empty-state {
+            text-align: center;
+            padding: 40px 20px;
+            color: #606060;
+        }
+        
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.8);
+            z-index: 1000;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+        
+        .modal.active {
+            display: flex;
+        }
+        
+        .modal-content {
+            background: #1a1a2e;
+            border-radius: 15px;
+            padding: 25px;
+            max-width: 500px;
+            max-height: 80vh;
+            overflow-y: auto;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        
+        .modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+            padding-bottom: 15px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        
+        .modal-close {
+            background: none;
+            border: none;
+            color: #a0a0a0;
+            font-size: 1.5rem;
+            cursor: pointer;
+        }
+        
+        .risk-badge {
+            display: inline-block;
+            padding: 4px 8px;
+            border-radius: 6px;
+            font-size: 0.75rem;
+            font-weight: 600;
+        }
+        
+        .risk-critical { background: rgba(255, 71, 87, 0.2); color: #ff4757; }
+        .risk-high { background: rgba(255, 107, 107, 0.2); color: #ff6b6b; }
+        .risk-medium { background: rgba(255, 209, 102, 0.2); color: #ffd166; }
+        .risk-low { background: rgba(76, 175, 80, 0.2); color: #4caf50; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>Rijnland MCP Events Simulatie</h1>
+            <p class="subtitle">Real-time waterstand monitoring met LLM analyse</p>
+            <div>
+                <span class="badge">MCP Events</span>
+                <span class="badge">LLM</span>
+                <span class="badge">Real-time</span>
+            </div>
+        </header>
+
+        <div class="controls">
+            <select id="scenario">
+                <option value="rain">Regen</option>
+                <option value="normal">Normaal</option>
+                <option value="drought">Droogte</option>
+                <option value="storm">Storm</option>
+            </select>
+            
+            <select id="speed">
+                <option value="5">5x</option>
+                <option value="10" selected>10x</option>
+                <option value="20">20x</option>
+            </select>
+            
+            <select id="stations">
+                <option value="3" selected>3 Stations</option>
+                <option value="5">5 Stations</option>
+                <option value="8">8 Stations</option>
+            </select>
+            
+            <button id="startBtn" onclick="startSimulation()">Start</button>
+            <button id="stopBtn" onclick="stopSimulation()" disabled>Stop</button>
+            <button onclick="clearData()">Clear</button>
+        </div>
+
+        <div class="stats">
+            <div class="stat-card">
+                <div class="stat-icon">Stations</div>
+                <div class="stat-value" id="activeStations">0</div>
+                <div class="stat-label">Actief</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-icon">Metingen</div>
+                <div class="stat-value" id="totalMeasurements">0</div>
+                <div class="stat-label">Totaal</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-icon">Analyses</div>
+                <div class="stat-value" id="totalAnalyses">0</div>
+                <div class="stat-label">LLM</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-icon">Risico</div>
+                <div class="stat-value" id="maxRisk">-</div>
+                <div class="stat-label">Max</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-icon">Tijd</div>
+                <div class="stat-value" id="stm">0s</div>
+                <div class="stat-label">Simulatie</div>
+            </div>
+        </div>
+
+        <div class="panel">
+            <div class="panel-title">Recente Metingen</div>
+            <div class="event-list" id="measurementsList">
+                <div class="empty-state">Start de simulatie om metingen te zien</div>
+            </div>
+        </div>
+
+        <div class="panel">
+            <div class="panel-title">LLM Analyses</div>
+            <div class="event-list" id="analysesList">
+                <div class="empty-state">Geen analyses beschikbaar</div>
+            </div>
+        </div>
+
+        <div class="panel">
+            <div class="panel-title">Waarschuwingen (HIGH/CRITICAL)</div>
+            <div class="event-list" id="warningsList">
+                <div class="empty-state">Geen actieve waarschuwingen</div>
+            </div>
+        </div>
+
+        <div class="panel">
+            <div class="panel-title">MCP Events Log</div>
+            <div class="event-list" id="eventLog" style="max-height: 150px;">
+                <div class="empty-state">Geen events</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal" id="detailModal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <span id="modalTitle">Details</span>
+                <button class="modal-close" onclick="closeModal()">&times;</button>
+            </div>
+            <div id="modalBody"></div>
+        </div>
+    </div>
+
+    <script>
+        // Station metadata
+        const STATIONS = {
+            B01H01: { name: 'Leiden', baseLevel: -0.5, volatility: 0.1 },
+            B02H01: { name: 'Haarlem', baseLevel: -0.3, volatility: 0.08 },
+            B03H01: { name: 'Alphen aan den Rijn', baseLevel: -0.7, volatility: 0.12 },
+            B04H01: { name: 'Katwijk', baseLevel: -0.2, volatility: 0.15 },
+            B05H01: { name: 'Lisse', baseLevel: -0.4, volatility: 0.1 },
+            B06H01: { name: 'Hillegom', baseLevel: -0.6, volatility: 0.09 },
+            B07H01: { name: 'Noordwijkerhout', baseLevel: -0.3, volatility: 0.11 },
+            B08H01: { name: 'Warmond', baseLevel: -0.5, volatility: 0.1 }
+        };
+
+        // Scenarios
+        const SCENARIOS = {
+            normal: { name: 'Normaal', rainProb: 0.1, rainRange: [0.5, 2.0], tempRange: [10, 20], evapRange: [0.1, 0.3], volatility: 1.0 },
+            rain: { name: 'Regen', rainProb: 0.8, rainRange: [2.0, 5.0], tempRange: [8, 15], evapRange: [0.0, 0.1], volatility: 1.5 },
+            drought: { name: 'Droogte', rainProb: 0.05, rainRange: [0.1, 0.5], tempRange: [25, 35], evapRange: [0.5, 1.0], volatility: 0.5 },
+            storm: { name: 'Storm', rainProb: 0.9, rainRange: [5.0, 10.0], tempRange: [5, 12], evapRange: [0.0, 0.1], volatility: 2.0 }
+        };
+
+        // State
+        let simulation = {
+            running: false,
+            startTime: null,
+            elapsedTime: 0,
+            interval: null,
+            scenario: 'rain',
+            speed: 10,
+            stations: ['B01H01', 'B02H01', 'B03H01']
+        };
+
+        let state = {
+            measurements: [],
+            analyses: [],
+            stationHistory: {},
+            stats: { totalMeasurements: 0, totalAnalyses: 0 }
+        };
+
+        let lastMeasurementTime = 0;
+
+        let allStations = Object.keys(STATIONS);
+
+        // Helper functions
+        function formatTime(seconds) {
+            const hours = Math.floor(seconds / 3600);
+            const minutes = Math.floor((seconds % 3600) / 60);
+            const secs = seconds % 60;
+            if (hours > 0) return hours + "h " + minutes + "m";
+            if (minutes > 0) return minutes + "m " + secs + "s";
+            return secs + "s";
+        }
+
+        function formatTimestamp(date) {
+            return date.toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        }
+
+        function random(min, max) {
+            return Math.random() * (max - min) + min;
+        }
+
+        function getRiskLevel(value) {
+            if (value <= -0.1) return 'critical';
+            if (value <= 0.2) return 'high';
+            if (value <= 0.4) return 'medium';
+            if (value >= 1.2) return 'medium';
+            return 'low';
+        }
+
+        function getTrend(current, previous, hours) {
+            if (previous === null || hours <= 0) return 'stable';
+            const hourlyChange = (current - previous) / hours;
+            if (hourlyChange > 0.01) return 'rising';
+            if (hourlyChange < -0.01) return 'falling';
+            return 'stable';
+        }
+
+        // Generate measurement
+        function generateMeasurement(stationId, scenario, lastMeasurement) {
+            const station = STATIONS[stationId];
+            const sc = SCENARIOS[scenario];
+            const now = new Date();
+            const baseLevel = station.baseLevel;
+
+            let hoursDiff = 0.25;
+            if (lastMeasurement) {
+                hoursDiff = (now - new Date(lastMeasurement.timestamp)) / (1000 * 60 * 60);
+                if (hoursDiff <= 0) hoursDiff = 0.25;
+            }
+
+            // Weather
+            let rainIntensity = 0;
+            if (Math.random() < sc.rainProb) {
+                rainIntensity = random(sc.rainRange[0], sc.rainRange[1]);
+            }
+            const temperature = random(sc.tempRange[0], sc.tempRange[1]);
+            const evaporation = random(sc.evapRange[0], sc.evapRange[1]);
+
+            // Calculate change
+            const volatility = station.volatility * sc.volatility;
+            const randomChange = random(-volatility, volatility) * 0.01;
+            const rainChange = (rainIntensity * 0.001) * hoursDiff;
+            const evapChange = -(evaporation * 0.001) * hoursDiff;
+            const totalChange = rainChange + evapChange + randomChange;
+
+            let previousLevel = baseLevel;
+            if (lastMeasurement) {
+                previousLevel = lastMeasurement.water_level;
+            }
+
+            const newLevel = previousLevel + totalChange;
+            const quality = Math.abs(totalChange) > 0.2 ? 'raw' : 'validated';
+
+            return {
+                station_id: stationId,
+                station_name: station.name,
+                water_level: parseFloat(newLevel.toFixed(3)),
+                timestamp: now.toISOString(),
+                quality: quality,
+                metadata: {
+                    scenario: scenario,
+                    rain_intensity: parseFloat(rainIntensity.toFixed(2)),
+                    temperature: parseFloat(temperature.toFixed(1)),
+                    evaporation: parseFloat(evaporation.toFixed(2)),
+                    change: parseFloat(totalChange.toFixed(3))
+                }
+            };
+        }
+
+        // Analyze measurement
+        function analyzeMeasurement(measurement, history) {
+            const stationId = measurement.station_id;
+            const currentLevel = measurement.water_level;
+
+            let trend = 'stable';
+            if (history && history.length >= 2) {
+                const prev = history[history.length - 2];
+                const hours = (new Date(measurement.timestamp) - new Date(prev.timestamp)) / (1000 * 60 * 60);
+                trend = getTrend(currentLevel, prev.water_level, hours);
+            }
+
+            const riskLevel = getRiskLevel(currentLevel);
+            let recommendation = '';
+            let reasoning = '';
+
+            switch (riskLevel) {
+                case 'critical':
+                    recommendation = 'CRITISCH: Directe actie vereist! Waterpomp MAXIMAAL, noodmaatregelen overwegen.';
+                    reasoning = 'Waterstand (' + currentLevel.toFixed(3) + 'm) is onder kritische drempel (-0.1m) en ' + trend;
+                    break;
+                case 'high':
+                    recommendation = 'HOOG RISICO: Waterpomp AAN, nauwlettend monitoren.';
+                    reasoning = 'Waterstand (' + currentLevel.toFixed(3) + 'm) nadert waarschuwingsdrempel (0.2m).';
+                    break;
+                case 'medium':
+                    if (currentLevel <= 0.4) {
+                        recommendation = 'MATIG RISICO: Waterpomp AAN, standaard procedure.';
+                        reasoning = 'Waterstand (' + currentLevel.toFixed(3) + 'm) is beneden ingress drempel (0.4m).';
+                    } else {
+                        recommendation = 'DROOGTE RISICO: Waterpomp UIT, vasthouden.';
+                        reasoning = 'Waterstand (' + currentLevel.toFixed(3) + 'm) is boven droogte drempel (1.2m).';
+                    }
+                    break;
+                default:
+                    recommendation = 'GEEN ACTIE: Normale situatie, continue monitoring.';
+                    reasoning = 'Waterstand (' + currentLevel.toFixed(3) + 'm) is normaal.';
+            }
+
+            return {
+                station_id: stationId,
+                water_level: currentLevel,
+                trend: trend,
+                risk_level: riskLevel,
+                recommendation: recommendation,
+                reasoning: reasoning,
+                timestamp: new Date().toISOString()
+            };
+        }
+
+        // Simulation control
+        function startSimulation() {
+            if (simulation.running) return;
+
+            simulation.running = true;
+            simulation.startTime = Date.now();
+            simulation.elapsedTime = 0;
+            simulation.scenario = document.getElementById('scenario').value;
+            simulation.speed = parseInt(document.getElementById('speed').value);
+            simulation.stations = allStations.slice(0, parseInt(document.getElementById('stations').value));
+
+            document.getElementById('startBtn').disabled = true;
+            document.getElementById('stopBtn').disabled = false;
+
+            addLog('Simulatie gestart: ' + SCENARIOS[simulation.scenario].name + ', ' + simulation.speed + 'x, ' + simulation.stations.length + ' stations');
+
+            // Generate first measurement immediately
+            lastMeasurementTime = 0;
+            simulation.interval = setInterval(runStep, 100);
+        }
+
+        function stopSimulation() {
+            if (!simulation.running) return;
+
+            simulation.running = false;
+            clearInterval(simulation.interval);
+            simulation.interval = null;
+
+            document.getElementById('startBtn').disabled = false;
+            document.getElementById('stopBtn').disabled = true;
+
+            addLog('Simulatie gestopt. Totaal: ' + state.stats.totalMeasurements + ' metingen, ' + state.stats.totalAnalyses + ' analyses');
+        }
+
+        function clearData() {
+            stopSimulation();
+            state.measurements = [];
+            state.analyses = [];
+            state.stationHistory = {};
+            state.stats = { totalMeasurements: 0, totalAnalyses: 0 };
+            updateDashboard();
+            addLog('Alle data gewist');
+        }
+
+        function closeModal() {
+            document.getElementById('detailModal').classList.remove('active');
+        }
+
+        // Simulation step
+        function runStep() {
+            if (!simulation.running) return;
+
+            simulation.elapsedTime = (Date.now() - simulation.startTime) / 1000;
+
+            // Generate measurements based on speed: speed 5 = every 2s, 10 = every 1s, 20 = every 0.5s
+            const measurementInterval = 10000 / simulation.speed; // ms between measurement rounds
+            const now = Date.now();
+
+            if (now - lastMeasurementTime >= measurementInterval) {
+                lastMeasurementTime = now;
+
+                const newMeasurements = [];
+
+                for (let i = 0; i < simulation.stations.length; i++) {
+                    const stationId = simulation.stations[i];
+                    const lastMeasurement = state.stationHistory[stationId] ? 
+                        state.stationHistory[stationId][state.stationHistory[stationId].length - 1] : null;
+
+                    const measurement = generateMeasurement(stationId, simulation.scenario, lastMeasurement);
+                    newMeasurements.push(measurement);
+
+                    if (!state.stationHistory[stationId]) {
+                        state.stationHistory[stationId] = [];
+                    }
+                    state.stationHistory[stationId].push(measurement);
+
+                    if (state.stationHistory[stationId].length > 50) {
+                        state.stationHistory[stationId].shift();
+                    }
+                }
+
+                newMeasurements.forEach(function(measurement) {
+                    processMeasurement(measurement);
+                });
+
+                state.stats.totalMeasurements += newMeasurements.length;
+                addLog('Nieuwe metingen: ' + newMeasurements.length + ' stations');
+            }
+
+            document.getElementById('stm').textContent = formatTime(simulation.elapsedTime);
+            updateDashboard();
+        }
+
+        function processMeasurement(measurement) {
+            state.measurements.push(measurement);
+            if (state.measurements.length > 100) {
+                state.measurements.shift();
+            }
+
+            const history = state.stationHistory[measurement.station_id] || [];
+            const analysis = analyzeMeasurement(measurement, history);
+            state.analyses.push(analysis);
+            state.stats.totalAnalyses++;
+
+            if (state.analyses.length > 100) {
+                state.analyses.shift();
+            }
+        }
+
+        // UI Updates
+        function updateDashboard() {
+            const uniqueStations = new Set(state.measurements.map(function(m) { return m.station_id; })).size;
+            document.getElementById('activeStations').textContent = uniqueStations;
+            document.getElementById('totalMeasurements').textContent = state.stats.totalMeasurements;
+            document.getElementById('totalAnalyses').textContent = state.stats.totalAnalyses;
+
+            let maxRisk = 'low';
+            const riskLevels = ['low', 'medium', 'high', 'critical'];
+            for (let i = riskLevels.length - 1; i >= 0; i--) {
+                if (state.analyses.some(function(a) { return a.risk_level === riskLevels[i]; })) {
+                    maxRisk = riskLevels[i];
+                    break;
+                }
+            }
+            document.getElementById('maxRisk').textContent = maxRisk.toUpperCase();
+
+            updateMeasurementsList();
+            updateAnalysesList();
+            updateWarningsList();
+        }
+
+        function updateMeasurementsList() {
+            const container = document.getElementById('measurementsList');
+            const recent = state.measurements.slice(-10).reverse();
+
+            if (recent.length === 0) {
+                container.innerHTML = '<div class="empty-state">Start de simulatie om metingen te zien</div>';
+                return;
+            }
+
+            let html = '';
+            for (let i = 0; i < recent.length; i++) {
+                const m = recent[i];
+                const a = state.analyses.filter(function(an) {
+                    return an.station_id === m.station_id && new Date(an.timestamp) >= new Date(m.timestamp);
+                })[0];
+
+                const riskClass = a ? a.risk_level : 'low';
+                const trendIcon = a ? (a.trend === 'rising' ? '↑' : a.trend === 'falling' ? '↓' : '→') : '';
+
+                html += '<div class="event-item ' + riskClass + '" onclick="showMeasurement(' + JSON.stringify(m).replace(/"/g, '&quot;') + ')">';
+                html += '<div><strong>' + m.station_id + '</strong> - ' + m.station_name + '</div>';
+                html += '<div>' + formatTimestamp(new Date(m.timestamp)) + '</div>';
+                html += '<div style="font-size: 1.3rem; color: #00d4ff; margin: 5px 0;">' + m.water_level.toFixed(3) + ' m NAP</div>';
+                if (a) {
+                    html += '<div><span class="risk-badge risk-' + a.risk_level + '">' + a.risk_level.toUpperCase() + '</span> <span>' + trendIcon + '</span></div>';
+                    html += '<div style="color: #a0a0a0; font-size: 0.9rem; margin-top: 5px;">' + a.recommendation.substring(0, 50) + '...</div>';
+                }
+                html += '</div>';
+            }
+            container.innerHTML = html;
+        }
+
+        function updateAnalysesList() {
+            const container = document.getElementById('analysesList');
+            const recent = state.analyses.slice(-10).reverse();
+
+            if (recent.length === 0) {
+                container.innerHTML = '<div class="empty-state">Geen analyses beschikbaar</div>';
+                return;
+            }
+
+            let html = '';
+            for (let i = 0; i < recent.length; i++) {
+                const a = recent[i];
+                html += '<div class="event-item ' + a.risk_level + '" onclick="showAnalysis(' + JSON.stringify(a).replace(/"/g, '&quot;') + ')">';
+                html += '<div><strong>' + a.station_id + '</strong></div>';
+                html += '<div>' + formatTimestamp(new Date(a.timestamp)) + '</div>';
+                html += '<div style="font-size: 1.3rem; color: #00d4ff; margin: 5px 0;">' + a.water_level.toFixed(3) + ' m NAP</div>';
+                html += '<div><span class="risk-badge risk-' + a.risk_level + '">' + a.risk_level.toUpperCase() + '</span></div>';
+                html += '<div style="color: #a0a0a0; font-size: 0.9rem; margin-top: 5px;">' + a.recommendation.substring(0, 50) + '...</div>';
+                html += '</div>';
+            }
+            container.innerHTML = html;
+        }
+
+        function updateWarningsList() {
+            const container = document.getElementById('warningsList');
+            const warnings = state.analyses.filter(function(a) {
+                return ['high', 'critical'].indexOf(a.risk_level) >= 0;
+            }).reverse();
+
+            if (warnings.length === 0) {
+                container.innerHTML = '<div class="empty-state">Geen actieve waarschuwingen</div>';
+                return;
+            }
+
+            let html = '';
+            for (let i = 0; i < warnings.length; i++) {
+                const a = warnings[i];
+                html += '<div class="event-item ' + a.risk_level + '" onclick="showAnalysis(' + JSON.stringify(a).replace(/"/g, '&quot;') + ')">';
+                html += '<div><strong>' + a.station_id + '</strong> - ' + STATIONS[a.station_id].name + '</div>';
+                html += '<div>' + formatTimestamp(new Date(a.timestamp)) + '</div>';
+                html += '<div style="font-size: 1.3rem; color: #00d4ff; margin: 5px 0;">' + a.water_level.toFixed(3) + ' m NAP</div>';
+                html += '<div><span class="risk-badge risk-' + a.risk_level + '">' + a.risk_level.toUpperCase() + '</span></div>';
+                html += '<div style="color: #a0a0a0; font-size: 0.9rem; margin-top: 5px;">' + a.recommendation.substring(0, 40) + '...</div>';
+                html += '</div>';
+            }
+            container.innerHTML = html;
+        }
+
+        function addLog(message) {
+            const container = document.getElementById('eventLog');
+            const timestamp = formatTimestamp(new Date());
+            const entry = document.createElement('div');
+            entry.style.color = '#606060';
+            entry.style.fontSize = '0.85rem';
+            entry.textContent = '[' + timestamp + '] ' + message;
+            container.insertBefore(entry, container.firstChild);
+            if (container.children.length > 30) {
+                container.removeChild(container.lastChild);
+            }
+        }
+
+        function showMeasurement(measurement) {
+            const modal = document.getElementById('detailModal');
+            const modalBody = document.getElementById('modalBody');
+            const modalTitle = document.getElementById('modalTitle');
+
+            modalTitle.textContent = 'Meting: ' + measurement.station_id + ' - ' + measurement.station_name;
+
+            let html = '<div style="margin-bottom: 15px;">';
+            html += '<div><strong>Station ID:</strong> ' + measurement.station_id + '</div>';
+            html += '<div><strong>Naam:</strong> ' + measurement.station_name + '</div>';
+            html += '<div><strong>Waterstand:</strong> <span style="color: #00d4ff; font-size: 1.5rem;">' + measurement.water_level.toFixed(3) + ' m NAP</span></div>';
+            html += '<div><strong>Tijd:</strong> ' + formatTimestamp(new Date(measurement.timestamp)) + '</div>';
+            html += '<div><strong>Kwaliteit:</strong> ' + measurement.quality + '</div>';
+            html += '</div>';
+
+            if (measurement.metadata) {
+                html += '<div style="margin-bottom: 15px;"><strong>Weerdata:</strong></div>';
+                html += '<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 15px;">';
+                html += '<div style="background: #1a1a2e; padding: 10px; border-radius: 8px;"><div style="color: #a0a0a0;">Regen</div><div>' + measurement.metadata.rain_intensity + ' mm/h</div></div>';
+                html += '<div style="background: #1a1a2e; padding: 10px; border-radius: 8px;"><div style="color: #a0a0a0;">Temperatuur</div><div>' + measurement.metadata.temperature + ' °C</div></div>';
+                html += '<div style="background: #1a1a2e; padding: 10px; border-radius: 8px;"><div style="color: #a0a0a0;">Verdamping</div><div>' + measurement.metadata.evaporation + ' mm/h</div></div>';
+                html += '<div style="background: #1a1a2e; padding: 10px; border-radius: 8px;"><div style="color: #a0a0a0;">Verandering</div><div style="color: ' + (measurement.metadata.change >= 0 ? '#4caf50' : '#ff4757') + ';">' + (measurement.metadata.change >= 0 ? '+' : '') + measurement.metadata.change.toFixed(3) + ' m</div></div>';
+                html += '</div>';
+            }
+
+            modalBody.innerHTML = html;
+            modal.classList.add('active');
+        }
+
+        function showAnalysis(analysis) {
+            const modal = document.getElementById('detailModal');
+            const modalBody = document.getElementById('modalBody');
+            const modalTitle = document.getElementById('modalTitle');
+
+            modalTitle.textContent = 'Analyse: ' + analysis.station_id + ' - ' + STATIONS[analysis.station_id].name;
+
+            let html = '<div style="margin-bottom: 15px;">';
+            html += '<div><strong>Station:</strong> ' + analysis.station_id + '</div>';
+            html += '<div><strong>Tijd:</strong> ' + formatTimestamp(new Date(analysis.timestamp)) + '</div>';
+            html += '<div><strong>Waterstand:</strong> <span style="color: #00d4ff; font-size: 1.5rem;">' + analysis.water_level.toFixed(3) + ' m NAP</span></div>';
+            html += '<div><strong>Risico:</strong> <span class="risk-badge risk-' + analysis.risk_level + '">' + analysis.risk_level.toUpperCase() + '</span></div>';
+            html += '<div><strong>Trend:</strong> ' + (analysis.trend === 'rising' ? '↑ Stijgend' : analysis.trend === 'falling' ? '↓ Dalend' : '→ Stabiel') + '</div>';
+            html += '</div>';
+
+            html += '<div style="margin-bottom: 15px;"><strong>Aanbeveling:</strong></div>';
+            html += '<div style="background: #1a1a2e; padding: 15px; border-radius: 8px; border-left: 4px solid #00d4ff; margin-bottom: 15px;">' + analysis.recommendation + '</div>';
+
+            html += '<div><strong>Redenering:</strong></div>';
+            html += '<div style="background: #1a1a2e; padding: 15px; border-radius: 8px;">' + analysis.reasoning + '</div>';
+
+            modalBody.innerHTML = html;
+            modal.classList.add('active');
+        }
+
+        function init() {
+            addLog('Simulatie klaar. Klik Start om te beginnen.');
+        }
+
+        // Initialize
+        document.addEventListener('DOMContentLoaded', init);
+        document.getElementById('detailModal').addEventListener('click', function(e) {
+            if (e.target === this) closeModal();
+        });
+
+        // Keyboard shortcut
+        document.addEventListener('keydown', function(e) {
+            if (e.key === ' ' && !e.target.matches('input, select, button')) {
+                e.preventDefault();
+                if (simulation.running) stopSimulation();
+                else startSimulation();
+            }
+        });
+    </script>
+</body>
+</html>

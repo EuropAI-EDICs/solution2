@@ -99,6 +99,25 @@ def seed_loggers(loggers: List[Mapping[str, Any]],
     return out
 
 
+def load(path: Path) -> Dict[str, Any]:
+    """Lees het ruwe archiefdocument ({} als het ontbreekt of corrupt is)."""
+    path = Path(path)
+    if not path.exists():
+        return {}
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, OSError):
+        return {}
+
+
+def save(doc: Dict[str, Any], path: Path) -> None:
+    """Schrijf het archiefdocument (zelfde formaat als load_or_seed)."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(doc, ensure_ascii=False, indent=1) + "\n",
+                    encoding="utf-8")
+
+
 def load_or_seed(path: Path, loggers: List[Mapping[str, Any]],
                  past_rain: Mapping[str, float], dates: List[str],
                  *, reseed: bool = False) -> Dict[str, Any]:

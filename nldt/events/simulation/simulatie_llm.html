@@ -1,0 +1,1179 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Rijnland MCP Events + Ollama LLM</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            background: #0a0a1a;
+            color: #e0e0e0;
+            min-height: 100vh;
+            padding: 20px;
+        }
+        
+        .container { max-width: 1400px; margin: 0 auto; }
+        
+        header {
+            text-align: center;
+            padding: 30px;
+            margin-bottom: 30px;
+            border-radius: 15px;
+            background: rgba(255, 255, 255, 0.02);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        
+        h1 { font-size: 2.5rem; color: #00d4ff; margin-bottom: 10px; }
+        .subtitle { color: #a0a0a0; margin-bottom: 15px; }
+        
+        .badge {
+            display: inline-block;
+            padding: 6px 12px;
+            background: rgba(0, 212, 255, 0.1);
+            border: 1px solid #00d4ff;
+            border-radius: 15px;
+            font-size: 0.8rem;
+            color: #00d4ff;
+            margin: 0 5px;
+        }
+        .badge.llm { border-color: #a78bfa; color: #a78bfa; background: rgba(167, 139, 250, 0.1); }
+        .badge.offline { border-color: #ff4757; color: #ff4757; background: rgba(255, 71, 87, 0.1); }
+        .badge.online { border-color: #4caf50; color: #4caf50; background: rgba(76, 175, 80, 0.1); }
+        
+        .controls {
+            display: flex;
+            gap: 15px;
+            flex-wrap: wrap;
+            margin-bottom: 30px;
+            align-items: center;
+        }
+        
+        select, button, input {
+            padding: 10px 15px;
+            background: #1a1a2e;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 8px;
+            color: #e0e0e0;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            font-size: 1rem;
+        }
+        
+        select option { background: #1a1a2e; color: #e0e0e0; }
+        
+        button {
+            background: linear-gradient(135deg, #00d4ff, #0099cc);
+            color: #0a0a1a;
+            border: none;
+            cursor: pointer;
+            font-weight: 600;
+            transition: all 0.3s;
+        }
+        
+        button:hover { transform: translateY(-2px); box-shadow: 0 0 20px rgba(0, 212, 255, 0.3); }
+        button:disabled { opacity: 0.5; cursor: not-allowed; }
+        button.llm-btn { background: linear-gradient(135deg, #a78bfa, #7c3aed); color: #fff; }
+        
+        .stats {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 15px;
+            margin-bottom: 30px;
+        }
+        
+        .stat-card {
+            background: rgba(255, 255, 255, 0.02);
+            padding: 20px;
+            border-radius: 15px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            text-align: center;
+        }
+        
+        .stat-icon { font-size: 1.5rem; margin-bottom: 10px; color: #a0a0a0; }
+        .stat-value { font-size: 2rem; font-weight: 700; color: #00d4ff; }
+        .stat-label { color: #a0a0a0; font-size: 0.85rem; text-transform: uppercase; margin-top: 5px; }
+        
+        .panel {
+            background: rgba(255, 255, 255, 0.02);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 15px;
+            padding: 20px;
+            margin-bottom: 20px;
+        }
+        
+        .panel-title { font-size: 1.3rem; margin-bottom: 15px; color: #e0e0e0; }
+        .panel-title .llm-tag { font-size: 0.7rem; color: #a78bfa; margin-left: 10px; }
+        
+        .event-list { max-height: 300px; overflow-y: auto; }
+        .event-list::-webkit-scrollbar { width: 6px; }
+        .event-list::-webkit-scrollbar-track { background: #1a1a2e; border-radius: 3px; }
+        .event-list::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.2); border-radius: 3px; }
+        
+        .event-item {
+            padding: 12px;
+            margin-bottom: 8px;
+            background: #1a1a2e;
+            border-radius: 8px;
+            border-left: 4px solid #00d4ff;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        
+        .event-item:hover { background: rgba(0, 212, 255, 0.05); transform: translateX(5px); }
+        .event-item.critical { border-left-color: #ff4757; }
+        .event-item.high { border-left-color: #ff6b6b; }
+        .event-item.medium { border-left-color: #ffd166; }
+        .event-item.low { border-left-color: #4caf50; }
+        .event-item.llm-analysis { border-left-color: #a78bfa; background: rgba(167, 139, 250, 0.05); }
+        
+        .empty-state { text-align: center; padding: 40px 20px; color: #606060; }
+        
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0, 0, 0, 0.8);
+            z-index: 1000;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+        
+        .modal.active { display: flex; }
+        
+        .modal-content {
+            background: #1a1a2e;
+            border-radius: 15px;
+            padding: 25px;
+            max-width: 700px;
+            max-height: 80vh;
+            overflow-y: auto;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        
+        .modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+            padding-bottom: 15px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        
+        .modal-close {
+            background: none;
+            border: none;
+            color: #a0a0a0;
+            font-size: 1.5rem;
+            cursor: pointer;
+        }
+        
+        .risk-badge {
+            display: inline-block;
+            padding: 4px 8px;
+            border-radius: 6px;
+            font-size: 0.75rem;
+            font-weight: 600;
+        }
+        
+        .risk-critical { background: rgba(255, 71, 87, 0.2); color: #ff4757; }
+        .risk-high { background: rgba(255, 107, 107, 0.2); color: #ff6b6b; }
+        .risk-medium { background: rgba(255, 209, 102, 0.2); color: #ffd166; }
+        .risk-low { background: rgba(76, 175, 80, 0.2); color: #4caf50; }
+        
+        .llm-response {
+            background: rgba(167, 139, 250, 0.1);
+            border: 1px solid rgba(167, 139, 250, 0.3);
+            border-radius: 8px;
+            padding: 15px;
+            margin-top: 10px;
+            white-space: pre-wrap;
+            line-height: 1.6;
+            font-size: 0.9rem;
+        }
+        
+        .loading-llm {
+            display: inline-block;
+            color: #a78bfa;
+            font-style: italic;
+        }
+        
+        .llm-status {
+            padding: 10px 15px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            font-size: 0.9rem;
+        }
+        
+        .llm-status.checking { background: rgba(255, 209, 102, 0.1); color: #ffd166; }
+        .llm-status.online { background: rgba(76, 175, 80, 0.1); color: #4caf50; }
+        .llm-status.offline { background: rgba(255, 71, 87, 0.1); color: #ff4757; }
+        
+        .map-container { margin-top: 10px; }
+        
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            color: #a0a0a0;
+            font-size: 0.8rem;
+        }
+        
+        .legend-dot {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            display: inline-block;
+        }
+        
+        .station-marker {
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        
+        .station-marker:hover circle {
+            stroke-width: 4;
+            filter: brightness(1.3);
+        }
+        
+        .station-marker text {
+            pointer-events: none;
+            font-size: 9px;
+            fill: #0a0a1a;
+            font-weight: bold;
+            text-anchor: middle;
+        }
+        
+        .station-marker .station-label {
+            fill: #e0e0e0;
+            font-size: 10px;
+            font-weight: 500;
+        }
+        
+        @keyframes pulse {
+            0%, 100% { opacity: 0.85; }
+            50% { opacity: 0.4; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>Rijnland MCP Events + Ollama LLM</h1>
+            <p class="subtitle">Real-time waterstand monitoring met lokale Nemotron LLM analyse via Ollama</p>
+            <div>
+                <span class="badge">MCP Events</span>
+                <span class="badge llm" id="llmBadge">LLM: checken...</span>
+                <span class="badge">Real-time</span>
+            </div>
+        </header>
+
+        <div class="llm-status checking" id="llmStatus">
+            Verbinding met Ollama checken...
+        </div>
+
+        <div class="controls">
+            <select id="scenario">
+                <option value="rain">Regen</option>
+                <option value="normal">Normaal</option>
+                <option value="drought">Droogte</option>
+                <option value="storm">Storm</option>
+            </select>
+            
+            <select id="speed">
+                <option value="2">2x (rustig)</option>
+                <option value="5" selected>5x</option>
+                <option value="10">10x</option>
+                <option value="20">20x (snel)</option>
+            </select>
+            
+            <select id="stations">
+                <option value="3" selected>3 Stations</option>
+                <option value="5">5 Stations</option>
+                <option value="8">8 Stations</option>
+            </select>
+            
+            <select id="llmMode">
+                <option value="ollama" selected>Ollama Nemotron (LLM)</option>
+                <option value="rulebased">Rule-based (fallback)</option>
+            </select>
+            
+            <button id="startBtn" onclick="startSimulation()">Start</button>
+            <button id="stopBtn" onclick="stopSimulation()" disabled>Stop</button>
+            <button onclick="clearData()">Clear</button>
+            <button class="llm-btn" onclick="testLLM()">Test LLM</button>
+        </div>
+
+        <div class="stats">
+            <div class="stat-card">
+                <div class="stat-icon">Stations</div>
+                <div class="stat-value" id="activeStations">0</div>
+                <div class="stat-label">Actief</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-icon">Metingen</div>
+                <div class="stat-value" id="totalMeasurements">0</div>
+                <div class="stat-label">Totaal</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-icon">LLM Analyses</div>
+                <div class="stat-value" id="totalAnalyses">0</div>
+                <div class="stat-label">Nemotron</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-icon">Risico</div>
+                <div class="stat-value" id="maxRisk">-</div>
+                <div class="stat-label">Max</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-icon">Tijd</div>
+                <div class="stat-value" id="stm">0s</div>
+                <div class="stat-label">Simulatie</div>
+            </div>
+        </div>
+
+        <div class="panel">
+            <div class="panel-title">🗺️ Rijnland Kaart - Live Waterstanden <span class="llm-tag">klik op station voor details</span></div>
+            <div id="rheinlandMap" style="height:450px;border-radius:10px;z-index:1;"></div>
+            <div style="display:flex;gap:20px;margin-top:10px;flex-wrap:wrap;justify-content:center;">
+                <div class="legend-item"><span class="legend-dot" style="background:#4caf50"></span> LAAG</div>
+                <div class="legend-item"><span class="legend-dot" style="background:#ffd166"></span> MATIG</div>
+                <div class="legend-item"><span class="legend-dot" style="background:#ff6b6b"></span> HOOG</div>
+                <div class="legend-item"><span class="legend-dot" style="background:#ff4757"></span> KRITISCH</div>
+                <div class="legend-item"><span style="color:#a78bfa">◆</span> LLM geanalyseerd</div>
+            </div>
+        </div>
+
+        <div class="panel">
+            <div class="panel-title">📈 Waterstand Trend per Station</div>
+            <div class="chart-container" style="height:250px;position:relative;">
+                <svg id="trendChart" viewBox="0 0 800 250" style="width:100%;height:100%;background:#1a1a2e;border-radius:10px;" preserveAspectRatio="none">
+                    <!-- Grid lines -->
+                    <g id="chartGrid"></g>
+                    <!-- Trend lines will be added here -->
+                    <g id="chartLines"></g>
+                    <!-- Axis labels -->
+                    <g id="chartLabels"></g>
+                </svg>
+            </div>
+            <div id="chartLegend" style="display:flex;gap:15px;margin-top:10px;flex-wrap:wrap;justify-content:center;font-size:0.8rem;"></div>
+        </div>
+
+        <div class="panel">
+            <div class="panel-title">Recente Metingen</div>
+            <div class="event-list" id="measurementsList">
+                <div class="empty-state">Start de simulatie om metingen te zien</div>
+            </div>
+        </div>
+
+        <div class="panel">
+            <div class="panel-title">Nemotron LLM Analyses <span class="llm-tag">via Ollama</span></div>
+            <div class="event-list" id="analysesList">
+                <div class="empty-state">Geen LLM analyses - start de simulatie</div>
+            </div>
+        </div>
+
+        <div class="panel">
+            <div class="panel-title">Waarschuwingen (HIGH/CRITICAL)</div>
+            <div class="event-list" id="warningsList">
+                <div class="empty-state">Geen actieve waarschuwingen</div>
+            </div>
+        </div>
+
+        <div class="panel">
+            <div class="panel-title">MCP Events Log</div>
+            <div class="event-list" id="eventLog" style="max-height: 150px;">
+                <div class="empty-state">Geen events</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal" id="detailModal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <span id="modalTitle">Details</span>
+                <button class="modal-close" onclick="closeModal()">&times;</button>
+            </div>
+            <div id="modalBody"></div>
+        </div>
+    </div>
+
+    <script>
+        // ============================================
+        // Configuratie
+        // ============================================
+        
+        const STATIONS = {
+            B01H01: { name: 'Leiden', baseLevel: -0.5, volatility: 0.1, lat: 52.1601, lon: 4.4970 },
+            B02H01: { name: 'Haarlem', baseLevel: -0.3, volatility: 0.08, lat: 52.3874, lon: 4.6387 },
+            B03H01: { name: 'Alphen a/d Rijn', baseLevel: -0.7, volatility: 0.12, lat: 52.1306, lon: 4.6560 },
+            B04H01: { name: 'Katwijk', baseLevel: -0.2, volatility: 0.15, lat: 52.2034, lon: 4.4397 },
+            B05H01: { name: 'Lisse', baseLevel: -0.4, volatility: 0.1, lat: 52.2597, lon: 4.5564 },
+            B06H01: { name: 'Hillegom', baseLevel: -0.6, volatility: 0.09, lat: 52.2906, lon: 4.5811 },
+            B07H01: { name: 'Noordwijkerhout', baseLevel: -0.3, volatility: 0.11, lat: 52.2478, lon: 4.4417 },
+            B08H01: { name: 'Warmond', baseLevel: -0.5, volatility: 0.1, lat: 52.1633, lon: 4.5000 }
+        };
+
+        const SCENARIOS = {
+            normal: { name: 'Normaal', rainProb: 0.1, rainRange: [0.5, 2.0], tempRange: [10, 20], evapRange: [0.1, 0.3], volatility: 1.0 },
+            rain: { name: 'Regen', rainProb: 0.8, rainRange: [2.0, 5.0], tempRange: [8, 15], evapRange: [0.0, 0.1], volatility: 1.5 },
+            drought: { name: 'Droogte', rainProb: 0.05, rainRange: [0.1, 0.5], tempRange: [25, 35], evapRange: [0.5, 1.0], volatility: 0.5 },
+            storm: { name: 'Storm', rainProb: 0.9, rainRange: [5.0, 10.0], tempRange: [5, 12], evapRange: [0.0, 0.1], volatility: 2.0 }
+        };
+
+        const allStations = Object.keys(STATIONS);
+
+        // ============================================
+        // State
+        // ============================================
+        
+        let simulation = {
+            running: false,
+            startTime: null,
+            elapsedTime: 0,
+            interval: null,
+            scenario: 'rain',
+            speed: 5,
+            stations: ['B01H01', 'B02H01', 'B03H01'],
+            llmMode: 'ollama'
+        };
+
+        let state = {
+            measurements: [],
+            analyses: [],
+            stationHistory: {},
+            stats: { totalMeasurements: 0, totalAnalyses: 0 }
+        };
+
+        let lastMeasurementTime = 0;
+        let llmAvailable = false;
+
+        // ============================================
+        // Ollama LLM integratie
+        // ============================================
+        
+        async function checkLLMStatus() {
+            const statusEl = document.getElementById('llmStatus');
+            const badgeEl = document.getElementById('llmBadge');
+            
+            statusEl.className = 'llm-status checking';
+            statusEl.textContent = 'Verbinding met Ollama checken...';
+            
+            try {
+                const resp = await fetch('/api/llm/status');
+                const data = await resp.json();
+                
+                if (data.available && data.model_available) {
+                    llmAvailable = true;
+                    statusEl.className = 'llm-status online';
+                    statusEl.textContent = 'Ollama online - model ' + data.model + ' beschikbaar';
+                    badgeEl.className = 'badge llm online';
+                    badgeEl.textContent = 'LLM: ' + data.model.split(':')[0];
+                } else if (data.available) {
+                    statusEl.className = 'llm-status offline';
+                    statusEl.textContent = 'Ollama draait maar model niet gevonden. Beschikbaar: ' + (data.models || []).slice(0, 3).join(', ');
+                    badgeEl.className = 'badge llm offline';
+                    badgeEl.textContent = 'LLM: model mist';
+                } else {
+                    statusEl.className = 'llm-status offline';
+                    statusEl.textContent = 'Ollama niet bereikbaar - gebruik rule-based mode. Start Ollama met: ollama serve';
+                    badgeEl.className = 'badge llm offline';
+                    badgeEl.textContent = 'LLM: offline';
+                }
+            } catch (e) {
+                statusEl.className = 'llm-status offline';
+                statusEl.textContent = 'Kan niet verbinden met server. Zorg dat server.py draait op http://localhost:8888';
+                badgeEl.className = 'badge llm offline';
+                badgeEl.textContent = 'LLM: offline';
+            }
+        }
+
+        async function callOllamaLLM(measurement, history) {
+            // Build context from history
+            let historyText = '';
+            if (history && history.length > 1) {
+                const recent = history.slice(-5, -1);
+                historyText = recent.map(function(m) {
+                    return m.station_id + ': ' + m.water_level.toFixed(3) + 'm om ' + new Date(m.timestamp).toLocaleTimeString('nl-NL');
+                }).join('\n');
+            }
+
+            const systemPrompt = 'Je bent een expert in waterbeheer voor Hoogheemraadschap van Rijnland. Je analyseert real-time waterstandmetingen (in meters NAP) en geeft een korte, concrete aanbeveling. Antwoord in het Nederlands, maximaal 3 zinnen. Geef een risicoscore: LAAG, MATIG, HOOG of CRITISCH.';
+
+            const prompt = 'Waterstandmeting:\n' +
+                '- Station: ' + measurement.station_id + ' (' + measurement.station_name + ')\n' +
+                '- Huidige waterstand: ' + measurement.water_level.toFixed(3) + ' m NAP\n' +
+                '- Scenario: ' + SCENARIOS[measurement.metadata.scenario].name + '\n' +
+                '- Regen: ' + measurement.metadata.rain_intensity + ' mm/h\n' +
+                '- Temperatuur: ' + measurement.metadata.temperature + ' C\n' +
+                '- Recente historie:\n' + (historyText || '  (geen historie)') + '\n\n' +
+                'Drempels: ingress 0.4m, waarschuwing 0.2m, kritiek -0.1m, droogte 1.2m.\n\n' +
+                'Geef: 1) Risicoscore (LAAG/MATIG/HOOG/CRITISCH), 2) Korte analyse, 3) Aanbeveling voor waterbeheerder.';
+
+            try {
+                const resp = await fetch('/api/llm', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        prompt: prompt,
+                        system: systemPrompt
+                    })
+                });
+
+                const data = await resp.json();
+
+                if (data.success) {
+                    return {
+                        success: true,
+                        raw_response: data.response,
+                        model: data.model
+                    };
+                } else {
+                    return { success: false, error: data.error, fallback: true };
+                }
+            } catch (e) {
+                return { success: false, error: e.message, fallback: true };
+            }
+        }
+
+        function parseLLMResponse(rawResponse, measurement) {
+            // Parse risk level from LLM response
+            const upper = rawResponse.toUpperCase();
+            let riskLevel = 'low';
+            if (upper.includes('CRITISCH') || upper.includes('CRITICAL')) riskLevel = 'critical';
+            else if (upper.includes('HOOG') || upper.includes('HIGH')) riskLevel = 'high';
+            else if (upper.includes('MATIG') || upper.includes('MEDIUM')) riskLevel = 'medium';
+
+            // Determine trend
+            let trend = 'stable';
+            if (upper.includes('STIJG') || upper.includes('OMHOOG')) trend = 'rising';
+            else if (upper.includes('DAAL') || upper.includes('OMLAAG')) trend = 'falling';
+
+            return {
+                station_id: measurement.station_id,
+                water_level: measurement.water_level,
+                trend: trend,
+                risk_level: riskLevel,
+                llm_response: rawResponse,
+                model: 'nemotron-3.5-lightning',
+                timestamp: new Date().toISOString(),
+                recommendation: rawResponse.split('\n')[0] || rawResponse.substring(0, 100),
+                is_llm: true
+            };
+        }
+
+        function ruleBasedAnalysis(measurement, history) {
+            const currentLevel = measurement.water_level;
+            let trend = 'stable';
+            if (history && history.length >= 2) {
+                const prev = history[history.length - 2];
+                const hours = (new Date(measurement.timestamp) - new Date(prev.timestamp)) / (1000 * 60 * 60);
+                if (hours > 0) {
+                    const hourlyChange = (currentLevel - prev.water_level) / hours;
+                    if (hourlyChange > 0.01) trend = 'rising';
+                    else if (hourlyChange < -0.01) trend = 'falling';
+                }
+            }
+
+            let riskLevel = 'low';
+            if (currentLevel <= -0.1) riskLevel = 'critical';
+            else if (currentLevel <= 0.2) riskLevel = 'high';
+            else if (currentLevel <= 0.4) riskLevel = 'medium';
+            else if (currentLevel >= 1.2) riskLevel = 'medium';
+
+            let recommendation = '';
+            if (riskLevel === 'critical') recommendation = 'CRITISCH: Directe actie vereist! Waterpomp MAXIMAAL.';
+            else if (riskLevel === 'high') recommendation = 'HOOG RISICO: Waterpomp AAN, monitoren.';
+            else if (riskLevel === 'medium' && currentLevel <= 0.4) recommendation = 'MATIG: Waterpomp AAN.';
+            else if (riskLevel === 'medium') recommendation = 'DROOGTE: Waterpomp UIT.';
+            else recommendation = 'GEEN ACTIE: Normale situatie.';
+
+            return {
+                station_id: measurement.station_id,
+                water_level: currentLevel,
+                trend: trend,
+                risk_level: riskLevel,
+                llm_response: recommendation + ' (rule-based fallback)',
+                model: 'rule-based',
+                timestamp: new Date().toISOString(),
+                recommendation: recommendation,
+                is_llm: false
+            };
+        }
+
+        async function analyzeMeasurement(measurement, history) {
+            const mode = document.getElementById('llmMode').value;
+            
+            if (mode === 'ollama' && llmAvailable) {
+                addLog('LLM request naar Nemotron voor ' + measurement.station_id + '...');
+                const llmResult = await callOllamaLLM(measurement, history);
+                
+                if (llmResult.success) {
+                    addLog('LLM response ontvangen (' + llmResult.raw_response.length + ' chars)');
+                    return parseLLMResponse(llmResult.raw_response, measurement);
+                } else {
+                    addLog('LLM fout, fallback naar rule-based: ' + llmResult.error);
+                    return ruleBasedAnalysis(measurement, history);
+                }
+            } else {
+                return ruleBasedAnalysis(measurement, history);
+            }
+        }
+
+        async function testLLM() {
+            addLog('LLM test gestart...');
+            const testMeasurement = {
+                station_id: 'B01H01',
+                station_name: 'Leiden',
+                water_level: 0.15,
+                timestamp: new Date().toISOString(),
+                metadata: {
+                    scenario: 'rain',
+                    rain_intensity: 3.5,
+                    temperature: 12,
+                    evaporation: 0.05,
+                    change: 0.02
+                }
+            };
+            
+            const result = await analyzeMeasurement(testMeasurement, []);
+            state.analyses.unshift(result);
+            updateDashboard();
+            showAnalysis(result);
+            addLog('LLM test klaar');
+        }
+
+        // ============================================
+        // Meting generatie
+        // ============================================
+        
+        function random(min, max) {
+            return Math.random() * (max - min) + min;
+        }
+
+        function generateMeasurement(stationId, scenario, lastMeasurement) {
+            const station = STATIONS[stationId];
+            const sc = SCENARIOS[scenario];
+            const now = new Date();
+            const baseLevel = station.baseLevel;
+
+            let hoursDiff = 0.25;
+            if (lastMeasurement) {
+                hoursDiff = (now - new Date(lastMeasurement.timestamp)) / (1000 * 60 * 60);
+                if (hoursDiff <= 0) hoursDiff = 0.25;
+            }
+
+            let rainIntensity = 0;
+            if (Math.random() < sc.rainProb) {
+                rainIntensity = random(sc.rainRange[0], sc.rainRange[1]);
+            }
+            const temperature = random(sc.tempRange[0], sc.tempRange[1]);
+            const evaporation = random(sc.evapRange[0], sc.evapRange[1]);
+
+            const volatility = station.volatility * sc.volatility;
+            const randomChange = random(-volatility, volatility) * 0.01;
+            const rainChange = (rainIntensity * 0.001) * hoursDiff;
+            const evapChange = -(evaporation * 0.001) * hoursDiff;
+            const totalChange = rainChange + evapChange + randomChange;
+
+            let previousLevel = baseLevel;
+            if (lastMeasurement) previousLevel = lastMeasurement.water_level;
+
+            const newLevel = previousLevel + totalChange;
+
+            return {
+                station_id: stationId,
+                station_name: station.name,
+                water_level: parseFloat(newLevel.toFixed(3)),
+                timestamp: now.toISOString(),
+                quality: Math.abs(totalChange) > 0.2 ? 'raw' : 'validated',
+                metadata: {
+                    scenario: scenario,
+                    rain_intensity: parseFloat(rainIntensity.toFixed(2)),
+                    temperature: parseFloat(temperature.toFixed(1)),
+                    evaporation: parseFloat(evaporation.toFixed(2)),
+                    change: parseFloat(totalChange.toFixed(3))
+                }
+            };
+        }
+
+        // ============================================
+        // Simulatie controle
+        // ============================================
+        
+        function startSimulation() {
+            if (simulation.running) return;
+            
+            simulation.running = true;
+            simulation.startTime = Date.now();
+            simulation.elapsedTime = 0;
+            simulation.scenario = document.getElementById('scenario').value;
+            simulation.speed = parseInt(document.getElementById('speed').value);
+            simulation.stations = allStations.slice(0, parseInt(document.getElementById('stations').value));
+            simulation.llmMode = document.getElementById('llmMode').value;
+
+            document.getElementById('startBtn').disabled = true;
+            document.getElementById('stopBtn').disabled = false;
+
+            addLog('Simulatie gestart: ' + SCENARIOS[simulation.scenario].name + ', ' + simulation.speed + 'x, LLM mode: ' + simulation.llmMode);
+
+            lastMeasurementTime = 0;
+            simulation.interval = setInterval(runStep, 100);
+        }
+
+        function stopSimulation() {
+            if (!simulation.running) return;
+            simulation.running = false;
+            clearInterval(simulation.interval);
+            simulation.interval = null;
+            document.getElementById('startBtn').disabled = false;
+            document.getElementById('stopBtn').disabled = true;
+            addLog('Simulatie gestopt: ' + state.stats.totalMeasurements + ' metingen, ' + state.stats.totalAnalyses + ' analyses');
+        }
+
+        function clearData() {
+            stopSimulation();
+            state.measurements = [];
+            state.analyses = [];
+            state.stationHistory = {};
+            state.stats = { totalMeasurements: 0, totalAnalyses: 0 };
+            updateDashboard();
+            addLog('Data gewist');
+        }
+
+        function closeModal() {
+            document.getElementById('detailModal').classList.remove('active');
+        }
+
+        async function runStep() {
+            if (!simulation.running) return;
+
+            simulation.elapsedTime = (Date.now() - simulation.startTime) / 1000;
+
+            const measurementInterval = 20000 / simulation.speed;
+            const now = Date.now();
+
+            if (now - lastMeasurementTime >= measurementInterval) {
+                lastMeasurementTime = now;
+
+                const newMeasurements = [];
+                for (let i = 0; i < simulation.stations.length; i++) {
+                    const stationId = simulation.stations[i];
+                    const lastMeasurement = state.stationHistory[stationId] ? 
+                        state.stationHistory[stationId][state.stationHistory[stationId].length - 1] : null;
+                    const measurement = generateMeasurement(stationId, simulation.scenario, lastMeasurement);
+                    newMeasurements.push(measurement);
+
+                    if (!state.stationHistory[stationId]) state.stationHistory[stationId] = [];
+                    state.stationHistory[stationId].push(measurement);
+                    if (state.stationHistory[stationId].length > 50) state.stationHistory[stationId].shift();
+                }
+
+                // Process measurements (with LLM analysis)
+                for (const measurement of newMeasurements) {
+                    state.measurements.push(measurement);
+                    if (state.measurements.length > 100) state.measurements.shift();
+
+                    const history = state.stationHistory[measurement.station_id] || [];
+                    const analysis = await analyzeMeasurement(measurement, history);
+                    state.analyses.push(analysis);
+                    state.stats.totalAnalyses++;
+                    if (state.analyses.length > 100) state.analyses.shift();
+                }
+
+                state.stats.totalMeasurements += newMeasurements.length;
+                addLog('Nieuwe metingen: ' + newMeasurements.length + ' stations, LLM analyses: ' + newMeasurements.length);
+            }
+
+            document.getElementById('stm').textContent = formatTime(simulation.elapsedTime);
+            updateDashboard();
+        }
+
+        // ============================================
+        // UI Updates
+        // ============================================
+        
+        function formatTime(seconds) {
+            const hours = Math.floor(seconds / 3600);
+            const minutes = Math.floor((seconds % 3600) / 60);
+            const secs = Math.floor(seconds % 60);
+            if (hours > 0) return hours + "h " + minutes + "m";
+            if (minutes > 0) return minutes + "m " + secs + "s";
+            return secs + "s";
+        }
+
+        function formatTimestamp(date) {
+            return date.toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        }
+
+        function updateDashboard() {
+            const uniqueStations = new Set(state.measurements.map(function(m) { return m.station_id; })).size;
+            document.getElementById('activeStations').textContent = uniqueStations;
+            document.getElementById('totalMeasurements').textContent = state.stats.totalMeasurements;
+            document.getElementById('totalAnalyses').textContent = state.stats.totalAnalyses;
+
+            let maxRisk = 'low';
+            const riskLevels = ['low', 'medium', 'high', 'critical'];
+            for (let i = riskLevels.length - 1; i >= 0; i--) {
+                if (state.analyses.some(function(a) { return a.risk_level === riskLevels[i]; })) {
+                    maxRisk = riskLevels[i];
+                    break;
+                }
+            }
+            document.getElementById('maxRisk').textContent = maxRisk.toUpperCase();
+
+            updateMap();
+            updateTrendChart();
+            updateMeasurementsList();
+            updateAnalysesList();
+            updateWarningsList();
+        }
+
+        // ============================================
+        // Kaart rendering (Leaflet met echte kaart)
+        // ============================================
+        
+        const RISK_COLORS = {
+            low: '#4caf50',
+            medium: '#ffd166',
+            high: '#ff6b6b',
+            critical: '#ff4757'
+        };
+
+        const STATION_COLORS = ['#00d4ff', '#ff6b6b', '#4caf50', '#ffd166', '#2196f3', '#9c27b0', '#ff9800', '#e91e63'];
+
+        let map = null;
+        let stationMarkers = {};
+
+        function initMap() {
+            // Center op Rijnland (ongeveer Gouda/Leiden)
+            map = L.map('rheinlandMap').setView([52.20, 4.55], 11);
+            
+            // OpenStreetMap tiles (standaard, geen API key nodig)
+            L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+                maxZoom: 19
+            }).addTo(map);
+
+            // Initialize markers for all stations
+            for (const stationId of allStations) {
+                const station = STATIONS[stationId];
+                const marker = L.circleMarker([station.lat, station.lon], {
+                    radius: 14,
+                    fillColor: '#4caf50',
+                    color: '#fff',
+                    weight: 2,
+                    opacity: 1,
+                    fillOpacity: 0.85
+                }).addTo(map);
+                
+                marker.bindPopup('<b>' + stationId + '</b> - ' + station.name + '<br>Nog geen meting');
+                marker.on('click', function() { showStationDetail(stationId); });
+                
+                stationMarkers[stationId] = marker;
+            }
+        }
+
+        function updateMap() {
+            if (!map) return;
+            
+            for (const stationId of simulation.stations) {
+                const station = STATIONS[stationId];
+                const marker = stationMarkers[stationId];
+                if (!marker || !station) continue;
+                
+                // Get latest measurement and analysis
+                const measurements = state.measurements.filter(function(m) { return m.station_id === stationId; });
+                const lastMeasurement = measurements[measurements.length - 1];
+                const lastAnalysis = state.analyses.filter(function(a) { return a.station_id === stationId; }).pop();
+                
+                const level = lastMeasurement ? lastMeasurement.water_level : station.baseLevel;
+                const risk = lastAnalysis ? lastAnalysis.risk_level : 'low';
+                const color = RISK_COLORS[risk] || '#4caf50';
+                const isLLM = lastAnalysis && lastAnalysis.is_llm;
+                
+                // Update marker color and size based on risk
+                const radius = risk === 'critical' ? 18 : risk === 'high' ? 16 : 14;
+                marker.setStyle({
+                    fillColor: color,
+                    color: '#fff',
+                    weight: 2,
+                    fillOpacity: 0.9
+                });
+                marker.setRadius(radius);
+                
+                // Update popup
+                let popupHtml = '<div style="min-width:180px;color:#333;">';
+                popupHtml += '<b style="font-size:14px;">' + stationId + '</b> - ' + station.name + '<br>';
+                popupHtml += '<span style="font-size:18px;font-weight:bold;color:' + color + ';">' + level.toFixed(3) + ' m NAP</span><br>';
+                popupHtml += '<span style="display:inline-block;padding:2px 8px;background:' + color + ';color:#fff;border-radius:4px;font-size:11px;font-weight:bold;">' + risk.toUpperCase() + '</span>';
+                if (isLLM) popupHtml += ' <span style="color:#7c3aed;font-size:11px;">◆ LLM</span>';
+                if (lastAnalysis) {
+                    popupHtml += '<hr style="margin:8px 0;">';
+                    popupHtml += '<div style="font-size:12px;max-height:100px;overflow-y:auto;">' + lastAnalysis.llm_response.substring(0, 200).replace(/</g, '&lt;') + '</div>';
+                }
+                popupHtml += '</div>';
+                marker.bindPopup(popupHtml);
+            }
+        }
+
+        function showStationDetail(stationId) {
+            const measurements = state.measurements.filter(function(m) { return m.station_id === stationId; });
+            const lastMeasurement = measurements[measurements.length - 1];
+            const analyses = state.analyses.filter(function(a) { return a.station_id === stationId; });
+            const lastAnalysis = analyses[analyses.length - 1];
+            
+            if (lastMeasurement) {
+                showMeasurement(lastMeasurement);
+            } else if (lastAnalysis) {
+                showAnalysis(lastAnalysis);
+            }
+        }
+
+        // ============================================
+        // Trend grafiek rendering
+        // ============================================
+        
+        function updateTrendChart() {
+            const linesG = document.getElementById('chartLines');
+            const gridG = document.getElementById('chartGrid');
+            const labelsG = document.getElementById('chartLabels');
+            const legendEl = document.getElementById('chartLegend');
+            if (!linesG) return;
+            
+            // Chart dimensions
+            const W = 800, H = 250, padding = 40;
+            const chartW = W - padding * 2;
+            const chartH = H - padding * 2;
+            
+            // Find min/max values across all stations
+            let minVal = 2, maxVal = -2;
+            const stationData = {};
+            
+            for (const stationId of simulation.stations) {
+                const history = state.stationHistory[stationId] || [];
+                if (history.length === 0) continue;
+                stationData[stationId] = history.map(function(m) { return m.water_level; });
+                for (const v of stationData[stationId]) {
+                    if (v < minVal) minVal = v;
+                    if (v > maxVal) maxVal = v;
+                }
+            }
+            
+            // Add padding to range
+            const range = Math.max(maxVal - minVal, 0.5);
+            minVal -= range * 0.1;
+            maxVal += range * 0.1;
+            
+            const valToY = function(v) { return padding + chartH - ((v - minVal) / (maxVal - minVal)) * chartH; };
+            const idxToX = function(i, total) { return padding + (total <= 1 ? chartW / 2 : (i / (total - 1)) * chartW); };
+            
+            // Grid lines
+            let gridHtml = '';
+            for (let i = 0; i <= 4; i++) {
+                const val = minVal + (maxVal - minVal) * (i / 4);
+                const y = valToY(val);
+                gridHtml += '<line x1="' + padding + '" y1="' + y + '" x2="' + (W - padding) + '" y2="' + y + '" stroke="rgba(255,255,255,0.1)" stroke-width="1"/>';
+                gridHtml += '<text x="' + (padding - 5) + '" y="' + (y + 4) + '" fill="#606060" font-size="10" text-anchor="end">' + val.toFixed(2) + '</text>';
+            }
+            gridG.innerHTML = gridHtml;
+            
+            // Threshold lines
+            let thresholdHtml = '';
+            const thresholds = [[0.4, '#ffd166', 'ingress'], [0.2, '#ff6b6b', 'waarschuwing'], [-0.1, '#ff4757', 'kritisch'], [1.2, '#2196f3', 'droogte']];
+            for (const [val, color, label] of thresholds) {
+                if (val >= minVal && val <= maxVal) {
+                    const y = valToY(val);
+                    thresholdHtml += '<line x1="' + padding + '" y1="' + y + '" x2="' + (W - padding) + '" y2="' + y + '" stroke="' + color + '" stroke-width="1" stroke-dasharray="5,5" opacity="0.6"/>';
+                    thresholdHtml += '<text x="' + (W - padding + 2) + '" y="' + (y + 4) + '" fill="' + color + '" font-size="9">' + label + '</text>';
+                }
+            }
+            
+            // Data lines
+            let linesHtml = thresholdHtml;
+            let legendHtml = '';
+            
+            simulation.stations.forEach(function(stationId, idx) {
+                const data = stationData[stationId];
+                if (!data || data.length < 2) return;
+                
+                const color = STATION_COLORS[idx % STATION_COLORS.length];
+                let points = '';
+                for (let i = 0; i < data.length; i++) {
+                    const x = idxToX(i, data.length);
+                    const y = valToY(data[i]);
+                    points += x + ',' + y + ' ';
+                }
+                
+                linesHtml += '<polyline points="' + points.trim() + '" fill="none" stroke="' + color + '" stroke-width="2" opacity="0.9"/>';
+                
+                // Last point dot
+                const lastX = idxToX(data.length - 1, data.length);
+                const lastY = valToY(data[data.length - 1]);
+                linesHtml += '<circle cx="' + lastX + '" cy="' + lastY + '" r="4" fill="' + color + '"/>';
+                
+                legendHtml += '<span style="color:' + color + '">● ' + stationId + '</span>';
+            });
+            
+            linesG.innerHTML = linesHtml;
+            
+            // X-axis label
+            labelsG.innerHTML = '<text x="' + (W / 2) + '" y="' + (H - 10) + '" fill="#606060" font-size="10" text-anchor="middle">Tijd → (oud ... nieuw)</text>' +
+                '<text x="' + (W / 2) + '" y="20" fill="#a0a0a0" font-size="11" text-anchor="middle">Waterstand (m NAP)</text>';
+            
+            legendEl.innerHTML = legendHtml;
+        }
+
+        function updateMeasurementsList() {
+            const container = document.getElementById('measurementsList');
+            const recent = state.measurements.slice(-10).reverse();
+
+            if (recent.length === 0) {
+                container.innerHTML = '<div class="empty-state">Start de simulatie om metingen te zien</div>';
+                return;
+            }
+
+            let html = '';
+            for (const m of recent) {
+                const a = state.analyses.filter(function(an) {
+                    return an.station_id === m.station_id && new Date(an.timestamp) >= new Date(m.timestamp);
+                })[0];
+                const riskClass = a ? a.risk_level : 'low';
+                const trendIcon = a ? (a.trend === 'rising' ? '↑' : a.trend === 'falling' ? '↓' : '→') : '';
+
+                html += '<div class="event-item ' + riskClass + '" onclick="showMeasurement(' + JSON.stringify(m).replace(/"/g, '&quot;') + ')">';
+                html += '<div><strong>' + m.station_id + '</strong> - ' + m.station_name + ' <span style="color:#606060;font-size:0.8rem">' + formatTimestamp(new Date(m.timestamp)) + '</span></div>';
+                html += '<div style="font-size: 1.3rem; color: #00d4ff; margin: 5px 0;">' + m.water_level.toFixed(3) + ' m NAP</div>';
+                if (a) {
+                    html += '<div><span class="risk-badge risk-' + a.risk_level + '">' + a.risk_level.toUpperCase() + '</span> <span>' + trendIcon + '</span> ';
+                    if (a.is_llm) html += '<span class="llm-tag" style="color:#a78bfa;font-size:0.7rem">LLM</span>';
+                    html += '</div>';
+                }
+                html += '</div>';
+            }
+            container.innerHTML = html;
+        }
+
+        function updateAnalysesList() {
+            const container = document.getElementById('analysesList');
+            const recent = state.analyses.slice(-10).reverse();
+
+            if (recent.length === 0) {
+                container.innerHTML = '<div class="empty-state">Geen LLM analyses - start de simulatie</div>';
+                return;
+            }
+
+            let html = '';
+            for (const a of recent) {
+                const itemClass = a.is_llm ? 'llm-analysis' : a.risk_level;
+                html += '<div class="event-item ' + itemClass + '" onclick="showAnalysis(' + JSON.stringify(a).replace(/"/g, '&quot;') + ')">';
+                html += '<div><strong>' + a.station_id + '</strong> - ' + (STATIONS[a.station_id] ? STATIONS[a.station_id].name : '') + ' <span style="color:#606060;font-size:0.8rem">' + formatTimestamp(new Date(a.timestamp)) + '</span></div>';
+                html += '<div style="font-size: 1.2rem; color: #00d4ff; margin: 5px 0;">' + a.water_level.toFixed(3) + ' m NAP</div>';
+                html += '<div><span class="risk-badge risk-' + a.risk_level + '">' + a.risk_level.toUpperCase() + '</span> ';
+                if (a.is_llm) html += '<span style="color:#a78bfa;font-size:0.75rem">Nemotron LLM</span>';
+                else html += '<span style="color:#606060;font-size:0.75rem">rule-based</span>';
+                html += '</div>';
+                if (a.llm_response) {
+                    const short = a.llm_response.length > 80 ? a.llm_response.substring(0, 80) + '...' : a.llm_response;
+                    html += '<div class="llm-response">' + short.replace(/</g, '&lt;') + '</div>';
+                }
+                html += '</div>';
+            }
+            container.innerHTML = html;
+        }
+
+        function updateWarningsList() {
+            const container = document.getElementById('warningsList');
+            const warnings = state.analyses.filter(function(a) {
+                return ['high', 'critical'].indexOf(a.risk_level) >= 0;
+            }).reverse();
+
+            if (warnings.length === 0) {
+                container.innerHTML = '<div class="empty-state">Geen actieve waarschuwingen</div>';
+                return;
+            }
+
+            let html = '';
+            for (const a of warnings) {
+                html += '<div class="event-item ' + a.risk_level + '" onclick="showAnalysis(' + JSON.stringify(a).replace(/"/g, '&quot;') + ')">';
+                html += '<div><strong>' + a.station_id + '</strong> - ' + (STATIONS[a.station_id] ? STATIONS[a.station_id].name : '') + '</div>';
+                html += '<div style="font-size: 1.2rem; color: #00d4ff; margin: 5px 0;">' + a.water_level.toFixed(3) + ' m NAP</div>';
+                html += '<div><span class="risk-badge risk-' + a.risk_level + '">' + a.risk_level.toUpperCase() + '</span></div>';
+                html += '</div>';
+            }
+            container.innerHTML = html;
+        }
+
+        function addLog(message) {
+            const container = document.getElementById('eventLog');
+            const timestamp = formatTimestamp(new Date());
+            const entry = document.createElement('div');
+            entry.style.color = '#606060';
+            entry.style.fontSize = '0.85rem';
+            entry.textContent = '[' + timestamp + '] ' + message;
+            container.insertBefore(entry, container.firstChild);
+            if (container.children.length > 30) container.removeChild(container.lastChild);
+        }
+
+        function showMeasurement(m) {
+            const modal = document.getElementById('detailModal');
+            document.getElementById('modalTitle').textContent = 'Meting: ' + m.station_id + ' - ' + m.station_name;
+            let html = '<div><strong>Station:</strong> ' + m.station_id + ' (' + m.station_name + ')</div>';
+            html += '<div><strong>Waterstand:</strong> <span style="color:#00d4ff;font-size:1.5rem">' + m.water_level.toFixed(3) + ' m NAP</span></div>';
+            html += '<div><strong>Tijd:</strong> ' + formatTimestamp(new Date(m.timestamp)) + '</div>';
+            html += '<div><strong>Kwaliteit:</strong> ' + m.quality + '</div>';
+            if (m.metadata) {
+                html += '<hr style="margin:15px 0;border-color:rgba(255,255,255,0.1)">';
+                html += '<div><strong>Weerdata:</strong></div>';
+                html += '<div>Regen: ' + m.metadata.rain_intensity + ' mm/h | Temp: ' + m.metadata.temperature + ' C | Verdamping: ' + m.metadata.evaporation + ' mm/h</div>';
+            }
+            document.getElementById('modalBody').innerHTML = html;
+            modal.classList.add('active');
+        }
+
+        function showAnalysis(a) {
+            const modal = document.getElementById('detailModal');
+            document.getElementById('modalTitle').textContent = 'LLM Analyse: ' + a.station_id + ' - ' + (STATIONS[a.station_id] ? STATIONS[a.station_id].name : '');
+            let html = '<div><strong>Waterstand:</strong> <span style="color:#00d4ff;font-size:1.5rem">' + a.water_level.toFixed(3) + ' m NAP</span></div>';
+            html += '<div><strong>Risico:</strong> <span class="risk-badge risk-' + a.risk_level + '">' + a.risk_level.toUpperCase() + '</span></div>';
+            html += '<div><strong>Trend:</strong> ' + (a.trend === 'rising' ? 'Stijgend' : a.trend === 'falling' ? 'Dalend' : 'Stabiel') + '</div>';
+            html += '<div><strong>Model:</strong> ' + a.model + (a.is_llm ? ' (LLM)' : ' (rule-based)') + '</div>';
+            html += '<div><strong>Tijd:</strong> ' + formatTimestamp(new Date(a.timestamp)) + '</div>';
+            if (a.llm_response) {
+                html += '<hr style="margin:15px 0;border-color:rgba(255,255,255,0.1)">';
+                html += '<div><strong>Nemotron response:</strong></div>';
+                html += '<div class="llm-response">' + a.llm_response.replace(/</g, '&lt;') + '</div>';
+            }
+            document.getElementById('modalBody').innerHTML = html;
+            modal.classList.add('active');
+        }
+
+        // ============================================
+        // Init
+        // ============================================
+        
+        function init() {
+            initMap();
+            checkLLMStatus();
+            addLog('Simulatie klaar. Klik Start.');
+            addLog('LLM mode: Ollama Nemotron (via localhost:11434)');
+        }
+
+        document.addEventListener('DOMContentLoaded', init);
+        document.getElementById('detailModal').addEventListener('click', function(e) {
+            if (e.target === this) closeModal();
+        });
+        document.addEventListener('keydown', function(e) {
+            if (e.key === ' ' && !e.target.matches('input, select, button')) {
+                e.preventDefault();
+                if (simulation.running) stopSimulation();
+                else startSimulation();
+            }
+        });
+    </script>
+</body>
+</html>

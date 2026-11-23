@@ -1,0 +1,186 @@
+# Docker Compose for nLDT MCP Events Infrastructure
+#
+# Services:
+#   - redis: event bus (Redis streams)
+#   - nldt-data-mcp: data MCP server met events-routes (POST /events/*, GET /health)
+#   - nldt-poc-mcp:  poc MCP server met events-routes
+#   - nldt-catalog-mcp: catalog server
+#   - poc-rijnland-gwt-webhook: FastAPI webhook handler (gwt.live ingest)
+#   - poc-rijnland-gwt-runner: handmatige batch-runs (profile: runner)
+#
+# Usage:
+#   docker-compose -f docker-compose.events.yml up -d
+#   docker-compose -f docker-compose.events.yml logs -f
+#   docker-compose -f docker-compose.events.yml --profile runner up -d
+#
+# De image is python:3.11-slim en installeert de dependencies bij start
+# (pip install in het command); een eigen image is sneller voor serieel gebruik.
+#
+# Environment variables (host):
+#   NLDT_WEBHOOK_SECRET: HMAC-secret, gedeeld door MCP-servers en webhook
+#       (default: default-secret-change-me — alleen voor dev!)
+#   NLDT_REDIS_URL: alleen nodig bij een externe Redis
+
+services:
+  # Redis for Event Bus
+  redis:
+    image: redis:7-alpine
+    container_name: nldt-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    command: redis-server --appendonly yes
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  # nLDT Data MCP Server with Events
+  nldt-data-mcp:
+    image: python:3.11-slim
+    container_name: nldt-data-mcp
+    working_dir: /app/nldt
+    environment:
+      - NLDT_MCP_TRANSPORT=streamable-http
+      - NLDT_EVENT_BUS=redis
+      - NLDT_REDIS_URL=redis://redis:6379/0
+      - NLDT_WEBHOOK_SECRET=${NLDT_WEBHOOK_SECRET:-default-secret-change-me}
+      - PYTHONPATH=/app/nldt
+    volumes:
+      - .:/app/nldt
+      - ../poc:/app/poc
+      - ../poc-bp2op:/app/poc-bp2op
+      - ../poc-rijnland:/app/poc-rijnland
+      - ../poc-rijnland-gwt:/app/poc-rijnland-gwt
+      - ../poc-gent:/app/poc-gent
+      - ../poc-veenendaal:/app/poc-veenendaal
+    command: >
+      sh -c "pip install --no-cache-dir -r requirements.txt &&
+             python -m services.mcp_servers.data_server"
+    ports:
+      - "8092:8092"
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c",
+             "import urllib.request; urllib.request.urlopen('http://localhost:8092/health', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 120s
+
+  # nLDT PoC MCP Server with Events
+  nldt-poc-mcp:
+    image: python:3.11-slim
+    container_name: nldt-poc-mcp
+    working_dir: /app/nldt
+    environment:
+      - NLDT_MCP_TRANSPORT=streamable-http
+      - NLDT_EVENT_BUS=redis
+      - NLDT_REDIS_URL=redis://redis:6379/0
+      - NLDT_OFFLINE=1
+      - NLDT_WEBHOOK_SECRET=${NLDT_WEBHOOK_SECRET:-default-secret-change-me}
+      - PYTHONPATH=/app/nldt
+    volumes:
+      - .:/app/nldt
+      - ../poc:/app/poc
+      - ../poc-bp2op:/app/poc-bp2op
+      - ../poc-rijnland:/app/poc-rijnland
+      - ../poc-rijnland-gwt:/app/poc-rijnland-gwt
+      - ../poc-gent:/app/poc-gent
+      - ../poc-veenendaal:/app/poc-veenendaal
+    command: >
+      sh -c "pip install --no-cache-dir -r requirements.txt &&
+             python -m services.mcp_servers.poc_server"
+    ports:
+      - "8093:8093"
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c",
+             "import urllib.request; urllib.request.urlopen('http://localhost:8093/health', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 120s
+
+  # nLDT Catalog MCP Server
+  nldt-catalog-mcp:
+    image: python:3.11-slim
+    container_name: nldt-catalog-mcp
+    working_dir: /app/nldt
+    environment:
+      - NLDT_MCP_TRANSPORT=streamable-http
+      - NLDT_OFFLINE=1
+      - PYTHONPATH=/app/nldt
+    volumes:
+      - .:/app/nldt
+    command: >
+      sh -c "pip install --no-cache-dir -r requirements.txt &&
+             python -m services.mcp_servers.catalog_server"
+    ports:
+      - "8090:8090"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c",
+             "import urllib.request; urllib.request.urlopen('http://localhost:8090/health', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 120s
+
+  # PoC-6 Rijnland GWT Webhook Handler
+  poc-rijnland-gwt-webhook:
+    image: python:3.11-slim
+    container_name: poc-rijnland-gwt-webhook
+    working_dir: /app/poc-rijnland-gwt
+    environment:
+      - NLDT_WEBHOOK_SECRET=${NLDT_WEBHOOK_SECRET:-default-secret-change-me}
+      - NLDT_WEBHOOK_PORT=8001
+      - NLDT_WEBHOOK_HOST=0.0.0.0
+      - PYTHONPATH=/app/poc-rijnland-gwt
+    volumes:
+      - ../poc-rijnland-gwt:/app/poc-rijnland-gwt
+    # De webhook heeft alleen fastapi/uvicorn nodig (gwt/live is stdlib-only)
+    command: >
+      sh -c "pip install --no-cache-dir 'fastapi>=0.115' 'uvicorn[standard]>=0.32' &&
+             uvicorn webhook:app --host 0.0.0.0 --port 8001"
+    ports:
+      - "8001:8001"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c",
+             "import urllib.request; urllib.request.urlopen('http://localhost:8001/health', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+
+  # PoC-6 Rijnland GWT Runner (for full batch runs)
+  poc-rijnland-gwt-runner:
+    image: python:3.11-slim
+    container_name: poc-rijnland-gwt-runner
+    working_dir: /app/poc-rijnland-gwt
+    environment:
+      - PYTHONPATH=/app/poc-rijnland-gwt
+    volumes:
+      - ../poc-rijnland-gwt:/app/poc-rijnland-gwt
+      - ../poc:/app/poc
+      - ../poc-rijnland:/app/poc-rijnland
+    command: sleep infinity  # Keep container running for manual execution
+    profiles:
+      - runner
+
+volumes:
+  redis_data:
+    driver: local
+
+# Services delen het default netwerk en bereiken elkaar op servicenaam
+# (bijv. redis://redis:6379/0, http://poc-rijnland-gwt-webhook:8001).

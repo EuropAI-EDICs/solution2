@@ -1,0 +1,696 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Rijnland MCP Events Dashboard</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
+            color: #e0e0e0;
+            min-height: 100vh;
+            padding: 20px;
+        }
+        
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+        
+        header {
+            text-align: center;
+            margin-bottom: 30px;
+            padding: 20px;
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 15px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        
+        h1 {
+            color: #00d4ff;
+            font-size: 2.5rem;
+            margin-bottom: 10px;
+        }
+        
+        .subtitle {
+            color: #a0a0a0;
+            font-size: 1.1rem;
+        }
+        
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+        
+        .stat-card {
+            background: rgba(255, 255, 255, 0.05);
+            padding: 25px;
+            border-radius: 15px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            transition: transform 0.3s, box-shadow 0.3s;
+        }
+        
+        .stat-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 10px 40px rgba(0, 212, 255, 0.1);
+        }
+        
+        .stat-label {
+            color: #a0a0a0;
+            font-size: 0.9rem;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            margin-bottom: 10px;
+        }
+        
+        .stat-value {
+            color: #00d4ff;
+            font-size: 2.5rem;
+            font-weight: bold;
+        }
+        
+        .stat-unit {
+            color: #808080;
+            font-size: 1rem;
+        }
+        
+        .panels {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+        
+        .panel {
+            background: rgba(255, 255, 255, 0.05);
+            padding: 25px;
+            border-radius: 15px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        
+        .panel-title {
+            color: #00d4ff;
+            font-size: 1.3rem;
+            margin-bottom: 20px;
+            padding-bottom: 10px;
+            border-bottom: 1px solid rgba(0, 212, 255, 0.3);
+        }
+        
+        .event-list {
+            max-height: 400px;
+            overflow-y: auto;
+        }
+        
+        .event-item {
+            padding: 15px;
+            margin-bottom: 10px;
+            background: rgba(255, 255, 255, 0.03);
+            border-radius: 10px;
+            border-left: 4px solid;
+            transition: all 0.3s;
+            cursor: pointer;
+        }
+        
+        .event-item:hover {
+            background: rgba(255, 255, 255, 0.08);
+            transform: translateX(5px);
+        }
+        
+        .event-item.risk-critical {
+            border-left-color: #ff4757;
+        }
+        
+        .event-item.risk-high {
+            border-left-color: #ff6b6b;
+        }
+        
+        .event-item.risk-medium {
+            border-left-color: #ffd166;
+        }
+        
+        .event-item.risk-low {
+            border-left-color: #4caf50;
+        }
+        
+        .event-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+        }
+        
+        .station-id {
+            color: #00d4ff;
+            font-weight: bold;
+            font-size: 1.1rem;
+        }
+        
+        .timestamp {
+            color: #808080;
+            font-size: 0.85rem;
+        }
+        
+        .water-level {
+            display: inline-block;
+            color: #4caf50;
+            font-weight: bold;
+            font-size: 1.2rem;
+        }
+        
+        .risk-badge {
+            display: inline-block;
+            padding: 4px 10px;
+            border-radius: 12px;
+            font-size: 0.75rem;
+            font-weight: bold;
+            text-transform: uppercase;
+        }
+        
+        .risk-critical { background: rgba(255, 71, 87, 0.2); color: #ff4757; }
+        .risk-high { background: rgba(255, 107, 107, 0.2); color: #ff6b6b; }
+        .risk-medium { background: rgba(255, 209, 102, 0.2); color: #ffd166; }
+        .risk-low { background: rgba(76, 175, 80, 0.2); color: #4caf50; }
+        
+        .trend-indicator {
+            display: inline-block;
+            margin-left: 10px;
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            text-align: center;
+            line-height: 20px;
+            font-size: 0.8rem;
+        }
+        
+        .trend-rising { background: rgba(255, 107, 107, 0.3); color: #ff6b6b; }
+        .trend-falling { background: rgba(76, 175, 80, 0.3); color: #4caf50; }
+        .trend-stable { background: rgba(100, 100, 100, 0.3); color: #808080; }
+        
+        .recommendation {
+            color: #a0a0a0;
+            font-size: 0.9rem;
+            margin-top: 10px;
+            font-style: italic;
+        }
+        
+        .chart-container {
+            height: 300px;
+            background: rgba(0, 0, 0, 0.2);
+            border-radius: 10px;
+            padding: 20px;
+            margin-top: 20px;
+        }
+        
+        .status-indicator {
+            display: inline-block;
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: #4caf50;
+            margin-right: 10px;
+            animation: pulse 2s infinite;
+        }
+        
+        .status-indicator.disconnected {
+            background: #ff4757;
+            animation: none;
+        }
+        
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+        
+        .controls {
+            display: flex;
+            gap: 15px;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+        }
+        
+        button {
+            padding: 12px 24px;
+            background: linear-gradient(135deg, #00d4ff 0%, #0099cc 100%);
+            color: #1a1a2e;
+            border: none;
+            border-radius: 8px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.3s;
+            font-size: 1rem;
+        }
+        
+        button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 20px rgba(0, 212, 255, 0.3);
+        }
+        
+        button:active {
+            transform: translateY(0);
+        }
+        
+        .empty-state {
+            text-align: center;
+            padding: 60px 20px;
+            color: #606060;
+        }
+        
+        .connection-status {
+            display: flex;
+            align-items: center;
+            justify-content: flex-end;
+            margin-bottom: 20px;
+            font-size: 0.9rem;
+        }
+        
+        .loading {
+            opacity: 0.6;
+            animation: loadingBlink 1s infinite;
+        }
+        
+        @keyframes loadingBlink {
+            0%, 100% { opacity: 0.6; }
+            50% { opacity: 1; }
+        }
+        
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        
+        ::-webkit-scrollbar-track {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 4px;
+        }
+        
+        ::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.2);
+            border-radius: 4px;
+        }
+        
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(255, 255, 255, 0.3);
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>⚡ Rijnland MCP Events Dashboard</h1>
+            <p class="subtitle">Real-time waterstand monitoring met LLM analyse</p>
+            <div class="connection-status">
+                <span class="status-indicator" id="connection-status"></span>
+                <span id="connection-text">Verbinden...</span>
+            </div>
+        </header>
+        
+        <div class="stats-grid" id="stats-grid">
+            <div class="stat-card">
+                <div class="stat-label">Actieve Stations</div>
+                <div class="stat-value" id="stat-stations">0</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">Totaal Events</div>
+                <div class="stat-value" id="stat-events">0</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">Analyses</div>
+                <div class="stat-value" id="stat-analyses">0</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">Hoogste Risico</div>
+                <div class="stat-value" id="stat-max-risk">-</div>
+            </div>
+        </div>
+        
+        <div class="panels">
+            <div class="panel">
+                <div class="panel-title">📊 Recente Metingen</div>
+                <div class="event-list" id="recent-measurements">
+                    <div class="empty-state">Wachten op metingen...</div>
+                </div>
+            </div>
+            
+            <div class="panel">
+                <div class="panel-title">🤖 LLM Analyses</div>
+                <div class="event-list" id="recent-analyses">
+                    <div class="empty-state">Wachten op analyses...</div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="panels">
+            <div class="panel">
+                <div class="panel-title">📈 Waterstand Trends</div>
+                <div class="chart-container" id="chart-container">
+                    <canvas id="water-level-chart"></canvas>
+                </div>
+            </div>
+            
+            <div class="panel">
+                <div class="panel-title">⚠️ Actieve Waarschuwingen</div>
+                <div class="event-list" id="active-warnings">
+                    <div class="empty-state">Geen actieve waarschuwingen</div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <script>
+        // WebSocket connection
+        let socket = null;
+        let chart = null;
+        
+        // Data storage
+        let events = [];
+        let analyses = [];
+        let stations = new Set();
+        let maxRisk = 'low';
+        
+        // Colors
+        const colors = {
+            critical: '#ff4757',
+            high: '#ff6b6b',
+            medium: '#ffd166',
+            low: '#4caf50',
+            primary: '#00d4ff'
+        };
+        
+        // Connect to WebSocket
+        function connectWebSocket() {
+            socket = new WebSocket(`ws://${window.location.hostname}:8003/ws`);
+            
+            socket.onopen = function() {
+                document.getElementById('connection-status').className = 'status-indicator';
+                document.getElementById('connection-text').textContent = 'Verbonden';
+                console.log('Connected to WebSocket');
+            };
+            
+            socket.onclose = function() {
+                document.getElementById('connection-status').className = 'status-indicator disconnected';
+                document.getElementById('connection-text').textContent = 'Verbinding verbroken';
+                console.log('Disconnected from WebSocket');
+                // Try to reconnect
+                setTimeout(connectWebSocket, 5000);
+            };
+            
+            socket.onmessage = function(event) {
+                const data = JSON.parse(event.data);
+                
+                if (data.type === 'state') {
+                    // Initial state
+                    events = data.events || [];
+                    analyses = data.analyses || [];
+                    updateDashboard();
+                }
+            };
+        }
+        
+        // Fetch data from API
+        async function fetchData() {
+            try {
+                const [eventsRes, analysesRes] = await Promise.all([
+                    fetch('/events'),
+                    fetch('/analyses')
+                ]);
+                
+                const eventsData = await eventsRes.json();
+                const analysesData = await analysesRes.json();
+                
+                events = eventsData.events || [];
+                analyses = analysesData.analyses || [];
+                
+                updateDashboard();
+            } catch (error) {
+                console.error('Failed to fetch data:', error);
+            }
+        }
+        
+        // Update dashboard
+        function updateDashboard() {
+            // Update stats
+            const uniqueStations = new Set(events.map(e => e.data?.station_id)).size;
+            const totalEvents = events.length;
+            const totalAnalyses = analyses.length;
+            
+            // Find max risk
+            const riskLevels = ['low', 'medium', 'high', 'critical'];
+            for (let i = riskLevels.length - 1; i >= 0; i--) {
+                if (analyses.some(a => a.data?.risk_level === riskLevels[i])) {
+                    maxRisk = riskLevels[i];
+                    break;
+                }
+            }
+            
+            document.getElementById('stat-stations').textContent = uniqueStations;
+            document.getElementById('stat-events').textContent = totalEvents;
+            document.getElementById('stat-analyses').textContent = totalAnalyses;
+            document.getElementById('stat-max-risk').textContent = maxRisk.toUpperCase();
+            
+            // Update recent measurements
+            updateRecentMeasurements();
+            
+            // Update recent analyses
+            updateRecentAnalyses();
+            
+            // Update active warnings
+            updateActiveWarnings();
+            
+            // Update chart
+            updateChart();
+        }
+        
+        // Update recent measurements
+        function updateRecentMeasurements() {
+            const container = document.getElementById('recent-measurements');
+            const recent = events.slice(-10).reverse();
+            
+            if (recent.length === 0) {
+                container.innerHTML = '<div class="empty-state">Wachten op metingen...</div>';
+                return;
+            }
+            
+            container.innerHTML = recent.map(event => {
+                const data = event.data || {};
+                const analysis = analyses.find(a => a.data?.station_id === data.station_id && 
+                    new Date(a.data?.timestamp) >= new Date(data.timestamp));
+                const analysisData = analysis?.data || {};
+                
+                const riskClass = `risk-${analysisData.risk_level || 'low'}`;
+                const trendClass = `trend-${analysisData.trend || 'stable'}`;
+                
+                return `
+                    <div class="event-item ${riskClass}">
+                        <div class="event-header">
+                            <span class="station-id">${data.station_id || 'Onbekend'}</span>
+                            <span class="timestamp">${formatTimestamp(data.timestamp)}</span>
+                        </div>
+                        <div>
+                            <span class="water-level">${data.water_level?.toFixed(3) || 'N/A'}m NAP</span>
+                            <span class="trend-indicator ${trendClass}">
+                                ${analysisData.trend === 'rising' ? '↑' : 
+                                  analysisData.trend === 'falling' ? '↓' : '→'}
+                            </span>
+                            ${analysisData.risk_level ? `<span class="risk-badge ${riskClass}">${analysisData.risk_level.toUpperCase()}</span>` : ''}
+                        </div>
+                        ${analysisData.recommendation ? `<div class="recommendation">${analysisData.recommendation.substring(0, 100)}...</div>` : ''}
+                    </div>
+                `;
+            }).join('');
+        }
+        
+        // Update recent analyses
+        function updateRecentAnalyses() {
+            const container = document.getElementById('recent-analyses');
+            const recent = analyses.slice(-10).reverse();
+            
+            if (recent.length === 0) {
+                container.innerHTML = '<div class="empty-state">Wachten op analyses...</div>';
+                return;
+            }
+            
+            container.innerHTML = recent.map(analysis => {
+                const data = analysis.data || {};
+                const riskClass = `risk-${data.risk_level || 'low'}`;
+                
+                return `
+                    <div class="event-item ${riskClass}">
+                        <div class="event-header">
+                            <span class="station-id">${data.station_id || 'Onbekend'}</span>
+                            <span class="timestamp">${formatTimestamp(data.timestamp)}</span>
+                        </div>
+                        <div>
+                            <span>Waterstand: ${data.water_level?.toFixed(3) || 'N/A'}m</span>
+                            <span class="risk-badge ${riskClass}">${data.risk_level?.toUpperCase() || 'N/A'}</span>
+                            <span class="trend-indicator trend-${data.trend || 'stable'}">
+                                ${data.trend === 'rising' ? '↑' : data.trend === 'falling' ? '↓' : '→'}
+                            </span>
+                        </div>
+                        <div class="recommendation">${data.recommendation || 'Geen advies'}</div>
+                    </div>
+                `;
+            }).join('');
+        }
+        
+        // Update active warnings
+        function updateActiveWarnings() {
+            const container = document.getElementById('active-warnings');
+            const warnings = analyses.filter(a => {
+                const data = a.data || {};
+                return ['high', 'critical'].includes(data.risk_level);
+            }).reverse();
+            
+            if (warnings.length === 0) {
+                container.innerHTML = '<div class="empty-state">Geen actieve waarschuwingen</div>';
+                return;
+            }
+            
+            container.innerHTML = warnings.map(analysis => {
+                const data = analysis.data || {};
+                const riskClass = `risk-${data.risk_level || 'low'}`;
+                
+                return `
+                    <div class="event-item ${riskClass}">
+                        <div class="event-header">
+                            <span class="station-id">${data.station_id || 'Onbekend'}</span>
+                            <span class="timestamp">${formatTimestamp(data.timestamp)}</span>
+                        </div>
+                        <div>
+                            <span class="risk-badge ${riskClass}">${data.risk_level?.toUpperCase() || 'N/A'}</span>
+                            <span class="water-level">${data.water_level?.toFixed(3) || 'N/A'}m</span>
+                        </div>
+                        <div class="recommendation">${data.recommendation || 'Geen advies'}</div>
+                    </div>
+                `;
+            }).join('');
+        }
+        
+        // Update chart
+        function updateChart() {
+            // Group events by station
+            const stationsData = {};
+            events.forEach(event => {
+                const data = event.data || {};
+                const stationId = data.station_id || 'Unknown';
+                
+                if (!stationsData[stationId]) {
+                    stationsData[stationId] = {
+                        labels: [],
+                        values: []
+                    };
+                }
+                
+                stationsData[stationId].labels.push(formatTimestamp(data.timestamp));
+                stationsData[stationId].values.push(data.water_level || 0);
+            });
+            
+            // Create or update chart
+            const ctx = document.getElementById('water-level-chart');
+            
+            if (chart) {
+                chart.destroy();
+            }
+            
+            // Get a subset of stations for the chart
+            const stationIds = Object.keys(stationsData).slice(0, 3);
+            const datasets = stationIds.map(stationId => ({
+                label: stationId,
+                data: stationsData[stationId].values,
+                borderColor: getColorForStation(stationId),
+                backgroundColor: getColorForStation(stationId, 0.2),
+                tension: 0.4,
+                fill: false
+            }));
+            
+            chart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: stationsData[stationIds[0]]?.labels || [],
+                    datasets: datasets
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            labels: {
+                                color: '#e0e0e0'
+                            }
+                        },
+                        tooltip: {
+                            backgroundColor: 'rgba(0, 0, 0, 0.8)',
+                            titleColor: '#00d4ff',
+                            bodyColor: '#e0e0e0'
+                        }
+                    },
+                    scales: {
+                        x: {
+                            ticks: {
+                                color: '#808080',
+                                maxRotation: 45,
+                                minRotation: 45
+                            },
+                            grid: {
+                                color: 'rgba(255, 255, 255, 0.1)'
+                            }
+                        },
+                        y: {
+                            title: {
+                                display: true,
+                                text: 'Waterstand (m NAP)',
+                                color: '#a0a0a0'
+                            },
+                            ticks: {
+                                color: '#808080'
+                            },
+                            grid: {
+                                color: 'rgba(255, 255, 255, 0.1)'
+                            }
+                        }
+                    }
+                }
+            });
+        }
+        
+        // Helper functions
+        function formatTimestamp(timestamp) {
+            if (!timestamp) return 'N/A';
+            const date = new Date(timestamp);
+            return date.toLocaleTimeString('nl-NL', { 
+                hour: '2-digit', 
+                minute: '2-digit', 
+                second: '2-digit' 
+            });
+        }
+        
+        function getColorForStation(stationId, alpha = 1) {
+            const colors = [
+                'rgba(0, 212, 255, ' + alpha + ')',
+                'rgba(255, 107, 107, ' + alpha + ')',
+                'rgba(255, 209, 102, ' + alpha + ')',
+                'rgba(76, 175, 80, ' + alpha + ')',
+                'rgba(156, 39, 176, ' + alpha + ')',
+            ];
+            const index = Object.keys(stationsData || {}).indexOf(stationId) % colors.length;
+            return colors[index];
+        }
+        
+        // Initialize
+        connectWebSocket();
+        fetchData();
+        
+        // Periodically refresh data
+        setInterval(fetchData, 5000);
+    </script>
+</body>
+</html>
