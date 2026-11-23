@@ -70,3 +70,50 @@ def test_start_en_pause(controller):
     ronde = controller.snapshot()["ronde"]
     time.sleep(1.0)  # > max. resterende slaap (0,5 s) — ronde moet nu stabiel zijn
     assert controller.snapshot()["ronde"] == ronde, "ronde liep door na pauze"
+
+
+def test_tempo_grenzen(controller):
+    with pytest.raises(FoutArgument):
+        controller.set_tempo(0)
+    with pytest.raises(FoutArgument):
+        controller.set_tempo(601)
+    assert controller.set_tempo(120) == 120
+    assert controller.snapshot()["tempo"] == 120
+
+
+def test_scenario_onbekend(controller):
+    with pytest.raises(FoutArgument):
+        controller.set_scenario("bovenwater")
+
+
+def test_scenario_wissel_geldt_volgende_ronde(controller):
+    asyncio.run(controller.step())
+    assert controller.set_scenario("storm") == "storm"
+    assert controller.snapshot()["scenario"] == "storm"
+    asyncio.run(controller.step())
+    assert controller._sim.scenario is WeatherScenario.STORM
+
+
+def test_bui_curve_zes_rondes(controller):
+    assert controller.inject_bui() == {"rondes": 6, "piek_mm_u": 10.0}
+    for _ in range(6):
+        asyncio.run(controller.step())
+    assert controller._regen_hist == [0.0, 4.0, 8.0, 10.0, 6.0, 2.0]
+    assert controller.snapshot()["bui_actief"] is False
+
+
+def test_tweede_bui_gaat_fout(controller):
+    controller.inject_bui()
+    with pytest.raises(BuiActief):
+        controller.inject_bui()
+
+
+def test_scenario_tijdens_bui_wint_na_afloop(controller):
+    controller.inject_bui()
+    asyncio.run(controller.step())            # bui-ronde 1
+    controller.set_scenario("drought")        # knop toont keuze direct
+    asyncio.run(controller.step())            # bui-ronde 2: nog rain
+    assert controller._sim.scenario is WeatherScenario.RAIN
+    for _ in range(4):                        # bui afmaken
+        asyncio.run(controller.step())
+    assert controller._sim.scenario is WeatherScenario.DROUGHT

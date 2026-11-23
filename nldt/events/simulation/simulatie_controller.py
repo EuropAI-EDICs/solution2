@@ -158,6 +158,41 @@ class SimulatieController:
         with self._lock:
             self._draait = False
 
+    def set_tempo(self, value: float) -> float:
+        v = float(value)
+        if not MIN_TEMPO <= v <= MAX_TEMPO:
+            raise FoutArgument(f"tempo moet tussen {MIN_TEMPO} en {MAX_TEMPO} liggen")
+        with self._lock:
+            self.tempo = v
+        return v
+
+    def set_scenario(self, name: str) -> str:
+        if name not in SCENARIOS:
+            raise FoutArgument(f"onbekend scenario: {name}")
+        with self._lock:
+            self._pending_scenario = name
+            if self._bui_ronde is None:
+                self._pas_scenario_toe(name)
+            self.scenario = name  # de knop toont de keuze direct
+        return name
+
+    def _pas_scenario_toe(self, name: str) -> None:
+        """Wissel de simulatorparameters (geldt vanaf de volgende ronde)."""
+        self._sim.set_scenario(WeatherScenario(name))
+        self._pending_scenario = None
+
+    def inject_bui(self) -> dict:
+        """Start een piekbui van BUI_ROUNDES rondes met vaste curve."""
+        with self._lock:
+            if self._bui_ronde is not None:
+                raise BuiActief("er is al een piekbui actief")
+            self._bui_ronde = 0
+        return {"rondes": BUI_ROUNDES, "piek_mm_u": BUI_PIEK_MM_U}
+
+    def _bui_regen(self, ronde_in_bui: int) -> float:
+        """Vaste piekbui-curve: op naar 10 mm/u (ronde 4), daarna af."""
+        return BUI_CURVE[ronde_in_bui]
+
     def _loop(self) -> None:
         async def loop():
             while True:
