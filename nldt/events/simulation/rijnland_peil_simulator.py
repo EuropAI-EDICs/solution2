@@ -178,6 +178,12 @@ class PeilSimulator:
         }
         return params.get(scenario, params[WeatherScenario.NORMAL])
 
+    def set_scenario(self, scenario: WeatherScenario) -> None:
+        """Wissel scenario en bijbehorende parameters (geldt voor de
+        volgende meting); gebruikt door de interactieve live-server."""
+        self.scenario = scenario
+        self.scenario_params = self._get_scenario_params(scenario)
+
     def update_weather(self) -> None:
         """Update weather state based on scenario."""
         params = self.scenario_params
@@ -273,10 +279,17 @@ class PeilSimulator:
         except Exception as e:
             logger.error(f"Failed to publish measurement: {e}")
 
-    async def generate_measurements(self) -> list[dict[str, Any]]:
-        """Generate measurements for all stations."""
+    async def generate_measurements(
+        self, force_rain: float | None = None
+    ) -> list[dict[str, Any]]:
+        """Generate measurements for all stations.
+
+        ``force_rain`` overschrijft de scenario-regen voor deze ronde
+        (gecontroleerde piekbui in de live-server)."""
         self.update_weather()
-        
+        if force_rain is not None:
+            self.weather_state["rain_intensity"] = force_rain
+
         measurements = []
         for station in self.stations:
             measurement = self.generate_measurement(station)

@@ -474,6 +474,25 @@ async def test_rd_to_wgs84_fallback_matches_pyproj():
     return True
 
 
+async def test_simulator_set_scenario_en_force_rain():
+    """set_scenario wisselt scenario+parameters; force_rain overschrijft
+    de scenario-regen voor één ronde (nodig voor de piekbui)."""
+    print("\n=== Testing set_scenario + force_rain ===\n")
+
+    import rijnland_peil_simulator as sim_mod
+
+    sim = sim_mod.PeilSimulator(
+        stations=sim_mod.REAL_STATIONS[:1], scenario=sim_mod.WeatherScenario.RAIN
+    )
+    sim.set_scenario(sim_mod.WeatherScenario.STORM)
+    assert sim.scenario is sim_mod.WeatherScenario.STORM
+    assert sim.scenario_params["rain_probability"] == 0.9  # storm-parametrisatie
+
+    await sim.generate_measurements(force_rain=7.5)
+    assert sim.weather_state["rain_intensity"] == 7.5
+    return True
+
+
 async def test_peil_measurement_event():
     """Test publishing a peil measurement event."""
     print("\n=== Testing Peil Measurement Event ===\n")
@@ -541,6 +560,7 @@ async def main():
         ("Simulator Payload Depth", test_simulator_payload_has_depth),
         ("Simulator Sleep Duration", test_simulator_sleep_is_real_seconds),
         ("RD→WGS84 Fallback", test_rd_to_wgs84_fallback_matches_pyproj),
+        ("set_scenario + force_rain", test_simulator_set_scenario_en_force_rain),
         ("Peil Measurement Event", test_peil_measurement_event),
     ]
 
