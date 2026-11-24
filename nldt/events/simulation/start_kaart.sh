@@ -17,6 +17,17 @@ if [ "${1:-}" = "--live" ]; then LIVE=1; shift; fi
 PY="${PYTHON:-python3}"
 URL="http://localhost:8080/kaart.html"
 
+# Live-modus: kaart_server.py serveert de pagina zelf; exec vervangt dit
+# proces, waardoor het statische-serverblok hieronder wordt overgeslagen.
+if [ "$LIVE" = "1" ]; then
+  echo "[kaart] live-server starten: $PY kaart_server.py $*"
+  ( sleep 2
+    if [ "${NO_OPEN:-0}" != "1" ] && command -v open >/dev/null 2>&1; then
+      open "$URL"
+    fi ) &
+  exec "$PY" kaart_server.py "$@"
+fi
+
 if curl -sf -o /dev/null "$URL"; then
   echo "[kaart] server draait al op $URL"
 else
@@ -28,15 +39,6 @@ else
     sleep 0.3
   done
   echo "[kaart] server gestart (pid $(cat /tmp/nldt-kaart-server.pid), log /tmp/nldt-kaart-server.log)"
-fi
-
-if [ "$LIVE" = "1" ]; then
-  echo "[kaart] live-server starten: $PY kaart_server.py $*"
-  ( sleep 2
-    if [ "${NO_OPEN:-0}" != "1" ] && command -v open >/dev/null 2>&1; then
-      open "$URL"
-    fi ) &
-  exec "$PY" kaart_server.py "$@"
 fi
 
 echo "[kaart] simulatie starten: $PY kaart_demo.py $*"
