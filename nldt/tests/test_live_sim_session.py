@@ -116,3 +116,36 @@ def test_tweede_sessie_409_en_onbekende_sessie_error_event():
 
     events = asyncio.run(_main())
     assert events and events[0][0] == "error"
+
+
+async def _status_main():
+    app = server.create_app(tool_client_factory=lambda: ScriptedAgent(FakeMcpClient()))
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, timeout=20.0) as http:
+        leeg = await http.get("http://test/api/status")
+        assert leeg.status_code == 200
+        assert leeg.json() == {"active": None}
+
+        start = await http.post("http://test/api/session", params={"chain": "dsorr"})
+        sid = start.json()["sessionId"]
+        actief = await http.get("http://test/api/status")
+        body = actief.json()["active"]
+        assert body is not None
+        assert body["sessionId"] == sid
+        assert body["chain"] == "dsorr"
+        assert body["chainLabel"] == "DSO ↔ RegelRecht"
+        assert "stepIndex" in body and "updatedAt" in body
+
+        # events?replay=1 levert de volledige historie van de done-sessie
+        events = []
+        async with httpx.AsyncClient(transport=transport, timeout=20.0) as http2:
+            async with http2.stream("GET", f"http://test/api/session/{sid}/events?replay=1") as stream:
+                async for regel in stream.aiter_lines():
+                    events.append(regel)
+        assert sum(1 for r in events if r.startswith("event: step_started")) == 4
+
+
+def test_status_en_replay_endpoint():
+    import asyncio
+
+    asyncio.run(_status_main())

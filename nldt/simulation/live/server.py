@@ -86,6 +86,10 @@ def create_app(tool_client_factory=None):
             for c in chains.CHAINS.values()
         ]
 
+    @app.get("/api/status")
+    def status():
+        return {"active": store.actieve_status()}
+
     @app.post("/api/session")
     async def start_session(chain: str = "utrecht"):
         if chain not in chains.CHAINS:
@@ -100,16 +104,19 @@ def create_app(tool_client_factory=None):
             return ScriptedAgent(client, stappen=chains.CHAINS[chain]["stappen"])
 
         try:
-            sid = store.start(agent_factory)
+            sid = store.start(
+                agent_factory,
+                meta={"chain": chain, "chainLabel": chains.CHAINS[chain]["label"]},
+            )
         except RuntimeError as exc:
             raise HTTPException(status_code=409, detail=str(exc))
         return {"sessionId": sid, "chain": chain}
 
     @app.get("/api/session/{sid}/events")
-    async def events(sid: str):
+    async def events(sid: str, replay: bool = False):
         async def gen():
             try:
-                async for ev, data in store.stream(sid):
+                async for ev, data in store.stream(sid, replay=replay):
                     yield f"event: {ev}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
             except KeyError:
                 yield "event: error\ndata: " + json.dumps(

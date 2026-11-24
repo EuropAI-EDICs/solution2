@@ -104,29 +104,76 @@ class SessionStore:
     leest de gebufferde events alsnog en ruimt die done-entry pas op als hij
     het sluit-sentinel (`_close`) zelf heeft gezien. De task-referentie
     (`_tasks`) gaat pas weg als de task klaar is, zodat asyncio die niet
-    voortijdig opschoont.
+    voortijdig opschoont. Daarnaast houdt de store per sessie een status en een
+    event-log bij voor `/api/status` en replay-her-attach.
     """
 
     def __init__(self) -> None:
         self._queues: dict[str, asyncio.Queue] = {}  # actieve sessies
         self._done: dict[str, asyncio.Queue] = {}  # afgerond, nog niet gestreamd
         self._tasks: dict[str, asyncio.Task] = {}  # refs: voorkomt GC van de task
+        self._status: dict[str, dict[str, Any]] = {}  # per sid: chain/stap/tijden/event-log
 
-    def start(self, agent_factory) -> str:
+    def start(self, agent_factory, meta: dict[str, Any] | None = None) -> str:
         if self._queues:
             raise RuntimeError("er draait al een sessie")
         sid = uuid.uuid4().hex[:12]
         q: asyncio.Queue = asyncio.Queue()
         self._queues[sid] = q
+        meta = meta or {}
+        self._status[sid] = {
+            "chain": meta.get("chain"),
+            "chainLabel": meta.get("chainLabel"),
+            "stepIndex": None,
+            "stepLabel": None,
+            "startedAt": time.time(),
+            "updatedAt": time.time(),
+            "events": [],  # (event, data)-paren voor replay
+        }
         self._tasks[sid] = asyncio.get_running_loop().create_task(
             self._run(sid, q, agent_factory)
         )
         return sid
 
+    def actieve_status(self) -> dict[str, Any] | None:
+        """Status van de actieve sessie (zonder event-log), anders None.
+
+        Kijkt naar `_status` in plaats van `_queues`: met een non-yieldende
+        fake (en ook in productie bij een instantaan afgeronde run) is de
+        sessie bij het eerste aflezen al verhuisd naar `_done` — de status
+        blijft bestaan tot de streamer-cleanup hem weghaalt, zodat een
+        her-attach de net-afgeronde run nog kan vinden.
+        """
+        for sid in self._status:
+            st = self._status.get(sid)
+            if st is None:
+                continue
+            return {
+                "sessionId": sid,
+                "chain": st["chain"],
+                "chainLabel": st["chainLabel"],
+                "stepIndex": st["stepIndex"],
+                "stepLabel": st["stepLabel"],
+                "startedAt": st["startedAt"],
+                "updatedAt": st["updatedAt"],
+            }
+        return None
+
     async def _run(self, sid: str, q: asyncio.Queue, agent_factory) -> None:
+        st = self._status.get(sid)
+
+        def emit(ev: str, data: dict[str, Any]) -> None:
+            if st is not None:
+                st["updatedAt"] = time.time()
+                st["events"].append((ev, data))
+                if ev == "step_started":
+                    st["stepIndex"] = data.get("index")
+                    st["stepLabel"] = data.get("label")
+            q.put_nowait((ev, data))
+
         try:
             agent_ = agent_factory()
-            await agent_.run(lambda ev, data: q.put_nowait((ev, data)))
+            await agent_.run(emit)
         finally:
             q.put_nowait(("_close", None))
             # slot vrijgeven ook als niemand streamt: eerst uit actief, dan done
@@ -134,22 +181,35 @@ class SessionStore:
             self._done[sid] = q
             self._tasks.pop(sid, None)
 
-    async def stream(self, sid: str):
+    async def stream(self, sid: str, replay: bool = False):
         q = self._queues.get(sid)
         if q is None:
             q = self._done.get(sid)
         if q is None:
             raise KeyError(sid)
+        st = self._status.get(sid)
         afgesloten = False
+        overgeslagen = 0
+        if replay and st is not None:
+            # momentopname: de lijst kan groeien tijdens de yields (de emit
+            # draait op dezelfde loop), dus alleen de huidige inhoud
+            historie = list(st["events"])
+            overgeslagen = len(historie)
+            for ev, data in historie:
+                yield ev, data
         try:
             while True:
                 ev, data = await q.get()
                 if ev == "_close":
                     afgesloten = True
                     return
+                if overgeslagen > 0:
+                    overgeslagen -= 1  # zit al in de replay
+                    continue
                 yield ev, data
         finally:
             # alleen de done-entry opruimen; een actieve sessie nooit — een
             # vroeg afgebroken stream mag de lopende agent niet weggooien
             if afgesloten:
                 self._done.pop(sid, None)
+                self._status.pop(sid, None)
