@@ -8,7 +8,9 @@ hoort hier niet: die zit in kaart_server.py.
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
+import os
 import sys
 import threading
 from pathlib import Path
@@ -65,6 +67,8 @@ class SimulatieController:
         interval_min: float = 5.0,
         start_depth: float = 0.45,
         archive: Path = DEFAULT_ARCHIVE,
+        llm_provider: str = "local",
+        llm_model: str | None = None,
     ):
         stations = list(stations or REAL_STATIONS[:3])
         if scenario not in SCENARIOS:
@@ -85,11 +89,20 @@ class SimulatieController:
             self._sim.station_state[code]["current_level"] = round(
                 surface - start_depth, 3
             )
-        self._agent = LLMEventAgent(llm_provider="local")
+        self.llm_provider = llm_provider
+        self.llm_model = (llm_model if llm_provider != "local"
+                          else "regelgebaseerd")
+        self._agent = LLMEventAgent(
+            llm_provider=llm_provider,
+            llm_model=llm_model or "nemotron-3.5-lightning:latest",
+        )
         self._coords = load_station_coords(archive, stations)
         self._cursors: dict[str, str | None] = {t: None for t in MEET_TYPES}
         self._series: dict[str, list[dict[str, Any]]] = {}
         self._analyses: dict[str, dict[str, Any]] = {}
+        self._laatste_meting: dict[str, Any] | None = None
+        self._log: list[dict[str, str]] = []
+        self._tellingen = {"metingen": 0, "analyses": 0}
 
         self.stations = stations
         self.scenario = scenario
@@ -123,6 +136,13 @@ class SimulatieController:
                 "level": data["water_level"],
                 "depth": data["depth_m_mv"],
             })
+            self._tellingen["metingen"] += 1
+            self._log_append(
+                "meting", data["station_id"],
+                f"{data['water_level']:+.3f} m NAP ({data['depth_m_mv']} m -mv)",
+                tijd=data["timestamp"][11:19],
+            )
+            self._laatste_meting = data
             await self._agent.process_event(event)
 
         analyses, self._cursors["ldt.peil.analysis"] = await self._bus.poll(
@@ -130,6 +150,13 @@ class SimulatieController:
         )
         for analyse in analyses:
             self._analyses[analyse.data["station_id"]] = analyse.data
+            self._tellingen["analyses"] += 1
+            risk = analyse.data.get("risk_level", "low")
+            soort = "waarschuwing" if risk in ("high", "critical") else "analyse"
+            self._log_append(
+                soort, analyse.data["station_id"],
+                analyse.data.get("recommendation", ""), risk=risk,
+            )
 
         with self._lock:
             self._regen = self._sim.weather_state["rain_intensity"]
@@ -141,6 +168,63 @@ class SimulatieController:
                     if self._pending_scenario:
                         self._pas_scenario_toe(self._pending_scenario)
         return self.ronde
+
+    def _log_append(self, soort: str, station: str, tekst: str, *,
+                    tijd: str | None = None, risk: str | None = None) -> None:
+        """Voeg een gebeurtenis toe aan het (begrensde) pagina-log."""
+        import datetime as _dt
+        entry = {
+            "tijd": tijd or _dt.datetime.now(_dt.timezone.utc).strftime("%H:%M:%S"),
+            "soort": soort,
+            "station": station,
+            "tekst": tekst[:160],
+        }
+        if risk:
+            entry["risk"] = risk
+        self._log.append(entry)
+        if len(self._log) > 200:
+            del self._log[:-100]
+
+    def llm_status(self) -> dict[str, Any]:
+        """Ollama-status voor de statuschip op de pagina (stdlib-ping)."""
+        info: dict[str, Any] = {
+            "provider": self.llm_provider,
+            "model": self.llm_model,
+        }
+        if self.llm_provider == "local":
+            info.update({"online": True, "regelgebaseerd": True})
+            return info
+        base = os.environ.get("OLLAMA_BASE_URL", "http://localhost:11434")
+        try:
+            import urllib.request as _ur
+            with _ur.urlopen(f"{base}/api/tags", timeout=3) as resp:
+                modellen = [m.get("name") for m in json.loads(
+                    resp.read().decode()).get("models", [])]
+            info.update({"online": True, "beschikbaar": self.llm_model in modellen})
+        except Exception:  # noqa: BLE001 — status mag nooit een ronde breken
+            info.update({"online": False, "beschikbaar": False})
+        return info
+
+    async def llm_test(self) -> dict[str, Any]:
+        """Forceer één analyse op de laatste meting (Test LLM-knop)."""
+        with self._lock:
+            meting = dict(self._laatste_meting) if self._laatste_meting else None
+        if not meting:
+            raise FoutArgument("geen meting beschikbaar — start de simulatie eerst")
+        resultaat = await self._agent.analyze_measurement(meting)
+        if resultaat.bron == "llm":
+            model = f"{self.llm_model} ({self.llm_provider})"
+        else:
+            model = ("regelgebaseerd" if self.llm_provider == "local"
+                     else f"regelgebaseerd — LLM-route faalde, zie serverlog")
+        return {
+            "station": resultaat.station_id,
+            "risk": resultaat.risk_level,
+            "trend": resultaat.trend,
+            "advies": resultaat.recommendation,
+            "reden": resultaat.reasoning,
+            "model": model,
+        }
 
     def start(self) -> None:
         """Start de simulatieloop in een eigen thread (idempotent;
@@ -245,5 +329,8 @@ class SimulatieController:
                 "interval_min": self.interval_min,
                 "regen_mm_u": self._regen,
                 "bui_actief": self._bui_ronde is not None,
+                "agent": {"provider": self.llm_provider, "model": self.llm_model},
+                "tellingen": dict(self._tellingen),
+                "log": list(self._log[-100:]),
                 "stations": stations,
             }

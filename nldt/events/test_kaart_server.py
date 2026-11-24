@@ -34,10 +34,50 @@ from simulatie_controller import (  # noqa: E402
 
 @pytest.fixture()
 def controller():
-    """Tempo 600 → slaap 0,5 s per ronde, geschikt voor loop-tests."""
+    """Tempo 600 → slaap 0,5 s per ronde; rule-based agent zodat tests
+    geen Ollama nodig hebben."""
     return SimulatieController(
-        stations=REAL_STATIONS[:2], scenario="rain", tempo=600.0
+        stations=REAL_STATIONS[:2], scenario="rain", tempo=600.0,
+        llm_provider="local",
     )
+
+
+# ------------------------------------------------------- integratie (LLM/log)
+
+def test_snapshot_heeft_agent_log_en_tellingen(controller):
+    snap = controller.snapshot()
+    assert snap["agent"] == {"provider": "local", "model": "regelgebaseerd"}
+    assert snap["tellingen"] == {"metingen": 0, "analyses": 0}
+    assert snap["log"] == []
+
+    asyncio.run(controller.step())
+    snap = controller.snapshot()
+    assert snap["tellingen"]["metingen"] == 2   # 2 stations × 1 ronde
+    assert snap["tellingen"]["analyses"] == 2
+    soorten = {e["soort"] for e in snap["log"]}
+    assert {"meting", "analyse"} <= soorten
+    for e in snap["log"]:
+        assert e["tijd"] and e["station"] and e["tekst"]
+
+
+def test_llm_test_zonder_metingen_worpt(controller):
+    with pytest.raises(FoutArgument):
+        asyncio.run(controller.llm_test())
+
+
+def test_llm_test_geeft_rule_based_analyse(controller):
+    asyncio.run(controller.step())
+    uitkomst = asyncio.run(controller.llm_test())
+    assert uitkomst["risk"] in ("low", "medium", "high", "critical")
+    assert uitkomst["advies"]
+    assert uitkomst["model"] == "regelgebaseerd"
+
+
+def test_llm_status_local(controller):
+    assert controller.llm_status() == {
+        "provider": "local", "model": "regelgebaseerd",
+        "online": True, "regelgebaseerd": True,
+    }
 
 
 def test_step_levert_metingen_en_analyses(controller):
@@ -261,3 +301,71 @@ def test_post_endpoints_en_foutpaden(server):
     assert status == 200
     status, _ = _post(server + "/onbekend")
     assert status == 404
+
+
+def test_llm_endpoints_over_http(server, controller):
+    status, body = _get(server + "/api/llm/status")
+    assert status == 200 and body["provider"] == "local"
+
+    status, body = _post(server + "/api/llm/test")
+    assert status == 400 and "error" in body      # nog geen metingen
+
+    asyncio.run(controller.step())
+    status, body = _post(server + "/api/llm/test")
+    assert status == 200
+    assert body["risk"] in ("low", "medium", "high", "critical")
+    assert body["advies"]
+
+
+def test_ollama_analyse_over_verschillende_loops(monkeypatch):
+    """De Ollama-client mag niet hergebruikt worden over event loops heen:
+    een analyse in llm_test (eigen asyncio.run) moet nét zoals de loop-thread
+    de echte LLM-route nemen, niet stilletjes naar rule-based vallen."""
+    import json as _json
+    import threading as _threading
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    antwoorden = {"n": 0}
+
+    class FakeOllama(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"  # keep-alive, zoals de echte Ollama
+
+        def do_POST(self):
+            length = int(self.headers.get("Content-Length", 0))
+            self.rfile.read(length)
+            antwoorden["n"] += 1
+            body = _json.dumps({"message": {"content": _json.dumps({
+                "trend": "stable", "risk_level": "low", "confidence": 0.9,
+                "recommendation": "test-advies", "reasoning": "test-reden",
+            })}}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args):
+            pass
+
+    fake = ThreadingHTTPServer(("127.0.0.1", 0), FakeOllama)
+    _threading.Thread(target=fake.serve_forever, daemon=True).start()
+    monkeypatch.setenv("OLLAMA_BASE_URL",
+                       f"http://127.0.0.1:{fake.server_address[1]}")
+
+    controller = SimulatieController(
+        stations=REAL_STATIONS[:1], scenario="rain", tempo=600.0,
+        llm_provider="ollama", llm_model="fake:latest",
+    )
+    try:
+        asyncio.run(controller.step())                  # analyse in loop 1
+        assert controller.snapshot()["tellingen"]["analyses"] == 1
+        uitkomst = asyncio.run(controller.llm_test())   # analyse in loop 2
+        assert uitkomst["advies"] == "test-advies", (
+            "llm_test viel stilletjes terug op rule-based: "
+            + uitkomst["advies"])
+        assert uitkomst["model"] == "fake:latest (ollama)", (
+            "model-label moet de échte LLM-route tonen: "
+            + uitkomst["model"])
+        assert antwoorden["n"] >= 2, "fake-Ollama niet twee keer aangeroepen"
+    finally:
+        fake.shutdown()

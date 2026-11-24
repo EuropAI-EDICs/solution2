@@ -75,6 +75,7 @@ class AnalysisResult:
     reasoning: str
     threshold_ingress: float = 0.4  # m -mv
     threshold_drought: float = 1.2  # m -mv
+    bron: str = "regelgebaseerd"  # of "llm" — eerlijke herkomst voor de UI
 
 
 @dataclass
@@ -210,7 +211,8 @@ class LLMEventAgent:
             else:
                 raise ValueError(f"Unknown LLM provider: {self.llm_provider}")
 
-            # Parse response
+            # Parse response (parse-faal → re-raise → de outer except valt
+            # terug op rule-based; bron blijft dan correct "regelgebaseerd")
             return self._parse_llm_response(response, station_id, current_level)
 
         except Exception as e:
@@ -272,20 +274,26 @@ Geef ALLEEN het JSON object, zonder andere tekst."""
         return prompt
 
     async def _call_ollama(self, prompt: str) -> str:
-        """Call Ollama API."""
+        """Call Ollama API met een verse client per aanroep — de AsyncClient
+        van de initializer mag niet hergebruikt worden over verschillende
+        event loops heen (loop-thread én llm_test gebruiken eigen loops)."""
         import httpx
-        
-        response = await self.llm_client.post(
-            "/api/chat",
-            json={
-                "model": self.llm_model,
-                "messages": [{"role": "user", "content": prompt}],
-                "stream": False,
-                "format": "json",
-            },
-        )
-        response.raise_for_status()
-        return response.json()["message"]["content"]
+        base_url = os.environ.get("OLLAMA_BASE_URL", "http://localhost:11434")
+
+        async with httpx.AsyncClient(timeout=120.0) as client:
+            response = await client.post(
+                base_url + "/api/chat",
+                json={
+                    "model": self.llm_model,
+                    "messages": [{"role": "user", "content": prompt}],
+                    "stream": False,
+                    "format": "json",
+                    "think": False,  # reasoning-models anders leeg met klein budget
+                    "options": {"num_predict": 500, "temperature": 0.3},
+                },
+            )
+            response.raise_for_status()
+            return response.json()["message"]["content"]
 
     async def _call_openai(self, prompt: str) -> str:
         """Call OpenAI API."""
@@ -308,7 +316,7 @@ Geef ALLEEN het JSON object, zonder andere tekst."""
                 response = response.split("```")[1].split("```")[0]
             
             data = json.loads(response.strip())
-            
+
             return AnalysisResult(
                 station_id=station_id,
                 timestamp=datetime.now(timezone.utc),
@@ -320,12 +328,13 @@ Geef ALLEEN het JSON object, zonder andere tekst."""
                 reasoning=data.get("reasoning", ""),
                 threshold_ingress=data.get("threshold_ingress", self.thresholds["ingress"]),
                 threshold_drought=data.get("threshold_drought", self.thresholds["drought"]),
+                bron="llm",
             )
         except Exception as e:
+            # Her-raise: de aanroeper valt terug op rule-based (dan blijft de
+            # bron correct "regelgebaseerd" en labelen we geen fallback als LLM)
             logger.warning(f"Failed to parse LLM response: {e}")
-            return self._generate_rule_based_analysis(
-                station_id, current_level, "stable", []
-            )
+            raise
 
     def _generate_rule_based_analysis(
         self,

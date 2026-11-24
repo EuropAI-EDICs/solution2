@@ -54,7 +54,7 @@ cd nldt/events/simulation
 ./start_kaart.sh --live --scenario storm --speed 120
 ```
 
-De pagina op http://localhost:8080 pollt de simulatiestatus elke 2 s;
+De pagina op http://localhost:8888 pollt de simulatiestatus elke 2 s;
 geen terminal nodig nadat de server draait.
 
 De snelste manier om zelf te starten (alleen Python-stdlib nodig):
@@ -67,7 +67,7 @@ PYTHON=../../venv/bin/python ./start_kaart.sh   # eigen venv kiezen
 ```
 
 Het script:
-1. start de statische server op poort 8080 (als die er nog niet draait),
+1. start de statische server op poort 8888 (als die er nog niet draait),
 2. draait de simulator + LLM-agent op de in-memory event bus en schrijft
    `kaart.html` na élke ronde bij,
 3. opent de kaart in je browser.
@@ -78,8 +78,8 @@ Handmatig kan hetzelfde met:
 cd nldt
 python3 events/simulation/kaart_demo.py --help          # opties (scenario, rondes, ...)
 python3 events/simulation/kaart_server.py --help        # interactieve live-server
-python3 events/simulation/server.py                     # kaart serveren op :8080
-open http://localhost:8080/kaart.html                   # kaart bekijken
+python3 events/simulation/server.py                     # kaart serveren op :8888
+open http://localhost:8888/kaart.html                   # kaart bekijken
 ```
 
 Wat er gebeurt: elke ronde publiceert de simulator `ldt.peil.measurement`-
