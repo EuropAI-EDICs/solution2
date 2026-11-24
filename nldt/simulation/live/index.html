@@ -37,6 +37,8 @@
   .chip{display:inline-flex;align-items:center;gap:6px}
   .chip i{width:10px;height:10px;border-radius:2px;display:inline-block}
   #fout{display:none;color:var(--err);padding:8px 12px;border-bottom:1px solid var(--err)}
+  #status-banner{display:none;margin:10px 18px;padding:8px 14px;border:1px solid var(--acc);
+    border-radius:10px;background:var(--panel);font-size:13px;color:var(--txt)}
 </style>
 </head>
 <body>
@@ -47,6 +49,7 @@
   <button id="start">▶ Start fetch-keten</button>
   <span id="ngsi-badge">NGSI-LD: —</span>
 </header>
+<div id="status-banner"></div>
 <div id="fout"></div>
 <main>
   <aside id="trace"><div class="sub" style="color:var(--faint);padding:6px 2px">De trace verschijnt hier zodra de keten start.</div></aside>
@@ -106,29 +109,83 @@ async function start() {
     const resp = await fetch(`/api/session?chain=${encodeURIComponent(gekozenChain)}`, {method: "POST"});
     if (!resp.ok) throw new Error((await resp.json()).detail || resp.status);
     const {sessionId} = await resp.json();
-    esActief = new EventSource(`/api/session/${sessionId}/events`);
-    for (const naam of ["step_started", "tool_result", "layer_ready", "run_done"]) {
-      esActief.addEventListener(naam, (ev) => verwerk(naam, JSON.parse(ev.data)));
-    }
-    esActief.addEventListener("run_done", () => { esActief.close(); esActief = null; elStart.disabled = false; });
-    esActief.addEventListener("error", (ev) => {
-      if (ev.data) {                    // applicatiefout: server stuurde een error-event
-        verwerk("error", JSON.parse(ev.data));
-        esActief.close(); esActief = null;
-        elStart.disabled = false;
-      } else {                          // transportfout: verbinding verbroken
-        esActief.close(); esActief = null;
-        elFout.textContent = "Verbinding verbroken";
-        elFout.style.display = "block";
-        elStart.disabled = false;
-      }
-    });
+    const es = new EventSource(`/api/session/${sessionId}/events`);
+    esActief = es;
+    koppel(es);
   } catch (exc) {
     elFout.textContent = "Start mislukt: " + exc.message;
     elFout.style.display = "block";
-    elStart.disabled = false;
+    if (String(exc.message).includes("sessie")) {
+      await checkLopend();  // 409: sluit aan bij de lopende chain
+    } else {
+      elStart.disabled = false;
+    }
   }
 }
+
+const elBanner = document.getElementById("status-banner");
+let bannerTimer = null;
+
+function koppel(es) {
+  for (const naam of ["step_started", "tool_result", "layer_ready", "run_done"]) {
+    es.addEventListener(naam, (ev) => verwerk(naam, JSON.parse(ev.data)));
+  }
+  es.addEventListener("run_done", () => { es.close(); esActief = null; elStart.disabled = false; verbergBanner(); });
+  es.addEventListener("error", (ev) => {
+    es.close(); esActief = null; elStart.disabled = false;
+    verbergBanner();
+    if (ev.data) {                    // applicatiefout: server stuurde een error-event
+      verwerk("error", JSON.parse(ev.data));
+    } else {                          // transportfout: verbinding verbroken
+      elFout.textContent = "Verbinding verbroken";
+      elFout.style.display = "block";
+    }
+  });
+}
+
+function toonBanner(actief) {
+  elBanner.style.display = "block";
+  const tick = () => {
+    const wacht = Math.max(0, Math.round(Date.now() / 1000 - actief.updatedAt));
+    const stap = (actief.stepIndex === null || actief.stepIndex === undefined)
+      ? "gestart"
+      : "stap " + (actief.stepIndex + 1) + ": " + (actief.stepLabel || "");
+    elBanner.textContent = "⏳ " + (actief.chainLabel || actief.chain) + " loopt — " + stap + " · wacht " + wacht + " s";
+  };
+  tick();
+  if (bannerTimer) clearInterval(bannerTimer);
+  bannerTimer = setInterval(tick, 1000);
+}
+
+function verbergBanner() {
+  elBanner.style.display = "none";
+  if (bannerTimer) { clearInterval(bannerTimer); bannerTimer = null; }
+}
+
+function herAttach(actief) {
+  gekozenChain = actief.chain || gekozenChain;
+  document.querySelectorAll("#chain-switcher .chip").forEach(k =>
+    k.classList.toggle("active", k.dataset.chain === gekozenChain));
+  toonBanner(actief);
+  elStart.disabled = true;
+  elFout.style.display = "none";
+  elTrace.innerHTML = "";
+  lagen.length = 0;
+  Object.assign(bbox, {minLon: 1e9, minLat: 1e9, maxLon: -1e9, maxLat: -1e9});
+  const es = new EventSource(`/api/session/${actief.sessionId}/events?replay=1`);
+  esActief = es;
+  koppel(es);
+}
+
+async function checkLopend() {
+  try {
+    const resp = await fetch("/api/status");
+    if (!resp.ok) return;
+    const {active} = await resp.json();
+    if (active) herAttach(active);
+  } catch { /* server onbereikbaar: lege pagina is ok */ }
+}
+checkLopend();
 
 function verwerk(naam, data) {
   if (naam === "step_started") voegStapToe(data);

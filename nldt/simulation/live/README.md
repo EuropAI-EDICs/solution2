@@ -14,6 +14,11 @@ Klik **▶ Start fetch-keten** — kies eerst een PoC in de switcher. Elke stap
 is één **echte MCP-toolcall** (streamable-http over loopback tegen de
 gemounte servers `/mcp/{data,dso,catalog,poc}`).
 
+- Draait er al een chain en je vist de pagina? Bij het laden en bij een
+  dubbelklik koppelt de pagina automatisch weer aan de lopende sessie
+  (statusbanner + volledige trace via event-replay). De event-log bestaat
+  alleen in het servergeheugen en verdwijnt bij een server-herstart.
+
 ## Chains (zes PoC's uit simulation.html)
 
 De pagina heeft een PoC-switcher; elke chain is een vaste stappenlijst waarin

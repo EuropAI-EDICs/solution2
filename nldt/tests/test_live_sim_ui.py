@@ -34,5 +34,6 @@ def test_index_bevat_kaart_trace_en_eventsource():
     assert resp.status_code == 200
     html = resp.text
     for naald in ('id="kaart"', 'id="trace"', 'id="start"', 'id="ngsi-badge"',
-                  'id="chain-switcher"', "EventSource", "/api/session", "/api/chains"):
+                  'id="chain-switcher"', 'id="status-banner"', "EventSource",
+                  "/api/session", "/api/chains", "/api/status", "replay=1"):
         assert naald in html, f"index.html mist {naald}"
