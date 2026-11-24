@@ -146,9 +146,9 @@ class SimulatieController:
         """Start de simulatieloop in een eigen thread (idempotent;
         herstart na crash of pauze)."""
         with self._lock:
-            if self._draait and self._thread and self._thread.is_alive():
-                return
             self._draait = True
+            if self._thread and self._thread.is_alive():
+                return  # bestaande thread hervat zelf (ook na pauze)
         self._thread = threading.Thread(target=self._loop, daemon=True)
         self._thread.start()
 

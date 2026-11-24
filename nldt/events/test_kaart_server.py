@@ -110,6 +110,34 @@ def test_start_herstart_na_crash(controller, monkeypatch):
     controller.pause()
 
 
+def test_hervatten_na_pauze_spawn_geen_tweede_thread(controller, monkeypatch):
+    oorspronkelijk = controller.step
+    stappen = {"n": 0}
+    loops = set()  # id's van eventloops die een stap hebben uitgevoerd
+
+    async def tel_step():
+        stappen["n"] += 1
+        loops.add(id(asyncio.get_running_loop()))
+        return await oorspronkelijk()
+
+    monkeypatch.setattr(controller, "step", tel_step)
+    controller.start()
+    assert _wacht_tot(lambda: stappen["n"] >= 1)
+    controller.pause()
+    controller.start()  # hervatten binnen het slaapvenster van de oude thread
+    time.sleep(1.5)     # > meerdere ronden bij tempo 600 (0,5 s/ronde)
+    assert stappen["n"] >= 3, "hervatte loop liep geen rondes"
+    # frequentie-signaal (reviewer-probe): één loop ≈ 3 rondes/1,5 s, twee ≈ 6
+    n1 = stappen["n"]
+    time.sleep(1.5)
+    groei = stappen["n"] - n1
+    assert len(loops) == 1, \
+        f"{len(loops)} gelijktijdige loop-threads na hervatten (I2-regressie)"
+    assert groei <= 4, \
+        f"rondefrequentie {groei}/1,5 s wijst op twee gelijktijdige loops"
+    controller.pause()
+
+
 def test_tempo_grenzen(controller):
     with pytest.raises(FoutArgument):
         controller.set_tempo(0)
