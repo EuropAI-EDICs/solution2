@@ -27,7 +27,6 @@ from llm_event_agent import LLMEventAgent  # noqa: E402
 from kaart_demo import load_station_coords  # noqa: E402
 from rijnland_peil_simulator import (  # noqa: E402
     PeilSimulator,
-    REAL_STATIONS,
     STATION_METADATA,
     WeatherScenario,
 )
@@ -44,6 +43,7 @@ MIN_TEMPO, MAX_TEMPO = 1.0, 600.0
 BUI_CURVE = [0.0, 4.0, 8.0, 10.0, 6.0, 2.0]  # piek 10 mm/u in ronde 4
 BUI_ROUNDES = len(BUI_CURVE)
 BUI_PIEK_MM_U = max(BUI_CURVE)
+ANALYSE_BUDGET_PER_RONDE = 3  # LLM-analyses per ronde, roulerend over stations
 MEET_TYPES = ("ldt.peil.measurement", "ldt.peil.analysis")
 
 
@@ -62,6 +62,7 @@ class SimulatieController:
         self,
         *,
         stations: list[str] | None = None,
+        station_aantal: int = 3,
         scenario: str = "rain",
         tempo: float = 60.0,
         interval_min: float = 5.0,
@@ -70,7 +71,6 @@ class SimulatieController:
         llm_provider: str = "local",
         llm_model: str | None = None,
     ):
-        stations = list(stations or REAL_STATIONS[:3])
         if scenario not in SCENARIOS:
             raise FoutArgument(f"onbekend scenario: {scenario}")
         if not MIN_TEMPO <= float(tempo) <= MAX_TEMPO:
@@ -79,6 +79,23 @@ class SimulatieController:
         self._lock = threading.Lock()
         set_event_bus(MemoryEventBus())
         self._bus = get_event_bus()
+
+        self.llm_provider = llm_provider
+        self._model_param = llm_model or "nemotron-3.5-lightning:latest"
+        self.llm_model = (llm_model if llm_provider != "local"
+                          else "regelgebaseerd")
+        self._start_depth = start_depth
+        self._coords = load_station_coords(archive, self._pool_codes(archive))
+        self._pool = sorted(self._coords.keys())
+
+        if stations is None:
+            n = int(station_aantal)
+            if not 1 <= n <= len(self._pool):
+                raise FoutArgument(
+                    f"station_aantal moet tussen 1 en {len(self._pool)} liggen")
+            stations = self._pool[:n]
+        stations = list(stations)
+        self.station_aantal = len(stations)
 
         self._sim = PeilSimulator(
             stations=stations, scenario=WeatherScenario(scenario), speed=1.0
@@ -89,20 +106,16 @@ class SimulatieController:
             self._sim.station_state[code]["current_level"] = round(
                 surface - start_depth, 3
             )
-        self.llm_provider = llm_provider
-        self.llm_model = (llm_model if llm_provider != "local"
-                          else "regelgebaseerd")
         self._agent = LLMEventAgent(
-            llm_provider=llm_provider,
-            llm_model=llm_model or "nemotron-3.5-lightning:latest",
+            llm_provider=llm_provider, llm_model=self._model_param,
         )
-        self._coords = load_station_coords(archive, stations)
         self._cursors: dict[str, str | None] = {t: None for t in MEET_TYPES}
         self._series: dict[str, list[dict[str, Any]]] = {}
         self._analyses: dict[str, dict[str, Any]] = {}
         self._laatste_meting: dict[str, Any] | None = None
         self._log: list[dict[str, str]] = []
         self._tellingen = {"metingen": 0, "analyses": 0}
+        self._analyse_wijzer = 0
 
         self.stations = stations
         self.scenario = scenario
@@ -116,6 +129,12 @@ class SimulatieController:
         self._regen = 0.0
         self._regen_hist: list[float] = []
 
+    @staticmethod
+    def _pool_codes(archive: Path) -> list[str]:
+        """Alle logger-codes in het archief — de stationspool."""
+        doc = json.loads(Path(archive).read_text(encoding="utf-8"))
+        return sorted(doc.get("loggers", {}).keys())
+
     async def step(self) -> int:
         """Eén simulatieronde: metingen genereren en de agent laten
         analyseren. De loop én de tests gebruiken dezezelfde stap."""
@@ -125,6 +144,15 @@ class SimulatieController:
         force_rain = self._bui_regen(bui) if bui is not None else None
 
         await self._sim.generate_measurements(force_rain=force_rain)
+
+        with self._lock:
+            actieve = list(self.stations)
+            wijzer = self._analyse_wijzer
+        budget = min(ANALYSE_BUDGET_PER_RONDE, len(actieve))
+        te_analyseren = {actieve[(wijzer + k) % len(actieve)]
+                         for k in range(budget)}
+        with self._lock:
+            self._analyse_wijzer = (wijzer + budget) % len(actieve)
 
         events, self._cursors["ldt.peil.measurement"] = await self._bus.poll(
             "ldt.peil.measurement", self._cursors["ldt.peil.measurement"], limit=100
@@ -143,7 +171,8 @@ class SimulatieController:
                 tijd=data["timestamp"][11:19],
             )
             self._laatste_meting = data
-            await self._agent.process_event(event)
+            if data["station_id"] in te_analyseren:
+                await self._agent.process_event(event)
 
         analyses, self._cursors["ldt.peil.analysis"] = await self._bus.poll(
             "ldt.peil.analysis", self._cursors["ldt.peil.analysis"], limit=100
@@ -240,6 +269,35 @@ class SimulatieController:
         """Pauzeer: de loop stopt na de huidige stap; staat blijft staan."""
         with self._lock:
             self._draait = False
+
+    def set_stations(self, aantal: int) -> int:
+        """Kies n stations uit de archive-pool en herbouw de simulator."""
+        n = int(aantal)
+        if not 1 <= n <= len(self._pool):
+            raise FoutArgument(
+                f"aantal stations moet tussen 1 en {len(self._pool)} liggen")
+        with self._lock:
+            self.station_aantal = n
+            self.stations = self._pool[:n]
+        self._herbouw_simulator()
+        return n
+
+    def _herbouw_simulator(self) -> None:
+        """Simulator + agent opnieuw opbouwen voor de actieve stations
+        (cursors/series/log blijven staan — geen dubbele tellingen)."""
+        self._sim = PeilSimulator(
+            stations=list(self.stations),
+            scenario=WeatherScenario(self.scenario),
+            speed=1.0,
+        )
+        for code in self.stations:
+            surface = STATION_METADATA.get(code, {}).get("surface_level", 0.0)
+            self._sim.station_state[code]["current_level"] = round(
+                surface - self._start_depth, 3
+            )
+        self._agent = LLMEventAgent(
+            llm_provider=self.llm_provider, llm_model=self._model_param,
+        )
 
     def set_tempo(self, value: float) -> float:
         v = float(value)

@@ -95,6 +95,14 @@ LIVE_HTML = r"""<!doctype html>
   </select>
   <label>tempo <input id="tempo" type="range" min="1" max="600" step="1" value="60">
     <span id="tempo-label">60×</span></label>
+  <label>Stations
+    <select id="station-aantal">
+      <option value="3">3</option>
+      <option value="5">5</option>
+      <option value="10" selected>10</option>
+      <option value="20">20</option>
+      <option value="50">50</option>
+    </select></label>
   <button id="bui" class="bui">🌧 Piekbui</button>
   <button id="llm-test" class="llmtest">Test LLM</button>
   <span class="sub" id="status"></span>
@@ -204,8 +212,20 @@ function render(s) {
   document.getElementById('stat-tijd').textContent =
     simMin >= 90 ? (simMin / 60).toFixed(1) + ' u' : simMin + ' min';
 
+  const stations = s.stations;
+  document.getElementById('station-aantal').value = String(stations.length);
+  // verwijder markers van stations die niet meer actief zijn
+  const actief = new Set(stations.map(x => x.code));
+  let setGewijzigd = false;
+  for (const code of Object.keys(markers)) {
+    if (!actief.has(code)) {
+      map.removeLayer(markers[code]);
+      delete markers[code];
+      setGewijzigd = true;
+    }
+  }
   const bounds = [];
-  for (const st of s.stations) {
+  for (const st of stations) {
     const l = st.laatste || {};
     const kleur = KLEUR[l.risk] || '#64748b';
     if (!markers[st.code]) {
@@ -241,6 +261,7 @@ function render(s) {
     '<div class="log-row" style="color:#94a3b8">geen ' + actieveTab +
     '-items in het logboek…</div>';
 
+  if (setGewijzigd) boundsGezet = false;
   if (!boundsGezet && bounds.length) {
     map.fitBounds(bounds, { padding:[40,40] });
     boundsGezet = true;
@@ -297,6 +318,8 @@ document.getElementById('scenario').onchange = e =>
 document.getElementById('tempo').onchange = e =>
   post('/api/tempo', { value: e.target.valueAsNumber });
 document.getElementById('bui').onclick = () => post('/api/bui');
+document.getElementById('station-aantal').onchange = e =>
+  post('/api/stations', { aantal: e.target.valueAsNumber });
 document.getElementById('llm-test').onclick = async () => {
   const paneel = document.getElementById('llm-resultaat');
   paneel.textContent = 'LLM-analyse wordt uitgevoerd (kan tot ~1 min duren)…';
@@ -384,6 +407,8 @@ class _KaartHandler(BaseHTTPRequestHandler):
                 self._json({"ok": True, "tempo": self.controller.set_tempo(body.get("value"))})
             elif self.path == "/api/bui":
                 self._json({"ok": True, "bui": self.controller.inject_bui()})
+            elif self.path == "/api/stations":
+                self._json({"ok": True, "aantal": self.controller.set_stations(body.get("aantal"))})
             elif self.path == "/api/llm/test":
                 self._json(asyncio.run(self.controller.llm_test()))
             else:
@@ -412,6 +437,8 @@ def main() -> None:
     parser.add_argument("--interval", type=float, default=5.0, help="minuten per ronde")
     parser.add_argument("--start-depth", type=float, default=0.45)
     parser.add_argument("--stations", default=None, help="comma-separated logger-codes")
+    parser.add_argument("--station-aantal", type=int, default=10,
+                        help="aantal stations uit de archive-pool (als --stations ontbreekt)")
     parser.add_argument("--pause", action="store_true", help="start gepauzeerd")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8888)
@@ -423,6 +450,7 @@ def main() -> None:
 
     controller = SimulatieController(
         stations=args.stations.split(",") if args.stations else None,
+        station_aantal=args.station_aantal,
         scenario=args.scenario,
         tempo=args.speed,
         interval_min=args.interval,

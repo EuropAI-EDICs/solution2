@@ -369,3 +369,39 @@ def test_ollama_analyse_over_verschillende_loops(monkeypatch):
         assert antwoorden["n"] >= 2, "fake-Ollama niet twee keer aangeroepen"
     finally:
         fake.shutdown()
+
+
+def test_set_stations_herbouwt_uit_pool():
+    """set_stations kiest n stations uit de archive-pool en herbouwt de
+    simulator; buiten 1–poolgrootte → FoutArgument."""
+    controller = SimulatieController(tempo=600.0, llm_provider="local")
+    poolgrootte = len(controller._pool)
+    assert poolgrootte >= 50, f"archive-pool te klein: {poolgrootte}"
+
+    with pytest.raises(FoutArgument):
+        controller.set_stations(0)
+    with pytest.raises(FoutArgument):
+        controller.set_stations(poolgrootte + 1)
+
+    assert controller.set_stations(10) == 10
+    snap = controller.snapshot()
+    assert len(snap["stations"]) == 10
+    for st in snap["stations"]:
+        assert st["lat"] is not None and st["lon"] is not None
+
+
+def test_analyse_budget_en_rotatie():
+    """Per ronde max. ANALYSE_BUDGET_PER_RONDE analyses, roulerend over de
+    stations; na genoeg rondes heeft ieder station er één gehad."""
+    controller = SimulatieController(
+        tempo=600.0, llm_provider="local", station_aantal=5
+    )
+    assert len(controller.snapshot()["stations"]) == 5
+
+    for _ in range(2):
+        asyncio.run(controller.step())
+
+    snap = controller.snapshot()
+    assert snap["tellingen"]["metingen"] == 10        # 5 stations × 2 rondes
+    assert snap["tellingen"]["analyses"] == 6         # budget 3 per ronde
+    assert len(controller._analyses) == 5             # rotatie dekt alle stations
