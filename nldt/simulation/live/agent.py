@@ -136,28 +136,43 @@ class SessionStore:
         return sid
 
     def actieve_status(self) -> dict[str, Any] | None:
-        """Status van de actieve sessie (zonder event-log), anders None.
+        """Status van de actieve sessie; bij geen actieve de nieuwste
+        afgeronde-maar-ongelezen sessie (her-attach-venster), anders None.
 
-        Kijkt naar `_status` in plaats van `_queues`: met een non-yieldende
-        fake (en ook in productie bij een instantaan afgeronde run) is de
-        sessie bij het eerste aflezen al verhuisd naar `_done` — de status
-        blijft bestaan tot de streamer-cleanup hem weghaalt, zodat een
-        her-attach de net-afgeronde run nog kan vinden.
+        Eerst `_queues` (echt actief), zodat een achtergebleven done-unstreamed
+        sessie een nieuwe chain niet kan schaduwen. Daarna, voor het
+        her-attach-venster, de nieuwste done-unstreamed sessie op `startedAt`
+        (niet de insertion-first): met een non-yieldende fake (en ook in
+        productie bij een instantaan afgeronde run) is de sessie bij het
+        eerste aflezen al verhuisd naar `_done` — de status blijft bestaan
+        tot de streamer-cleanup hem weghaalt, zodat een her-attach de
+        net-afgeronde run nog kan vinden.
         """
-        for sid in self._status:
+        for sid in self._queues:
             st = self._status.get(sid)
             if st is None:
                 continue
-            return {
-                "sessionId": sid,
-                "chain": st["chain"],
-                "chainLabel": st["chainLabel"],
-                "stepIndex": st["stepIndex"],
-                "stepLabel": st["stepLabel"],
-                "startedAt": st["startedAt"],
-                "updatedAt": st["updatedAt"],
-            }
+            return self._status_weergave(sid, st)
+        kandidaten = [
+            (st["startedAt"], sid)
+            for sid, st in self._status.items()
+            if sid in self._done and sid not in self._queues
+        ]
+        if kandidaten:
+            _, sid = max(kandidaten)
+            return self._status_weergave(sid, self._status[sid])
         return None
+
+    def _status_weergave(self, sid: str, st: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "sessionId": sid,
+            "chain": st["chain"],
+            "chainLabel": st["chainLabel"],
+            "stepIndex": st["stepIndex"],
+            "stepLabel": st["stepLabel"],
+            "startedAt": st["startedAt"],
+            "updatedAt": st["updatedAt"],
+        }
 
     async def _run(self, sid: str, q: asyncio.Queue, agent_factory) -> None:
         st = self._status.get(sid)

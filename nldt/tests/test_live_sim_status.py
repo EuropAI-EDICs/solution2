@@ -97,6 +97,31 @@ def test_replay_mid_run_geeft_historie_dan_live_zonder_duplicatie():
     asyncio.run(scenario())
 
 
+def test_gereed_ongelezen_sessie_schaduwt_geen_nieuwe_actieve():
+    async def scenario():
+        store = agent.SessionStore()
+        a = store.start(lambda: agent.ScriptedAgent(FakeMcpClient(),
+                                                    stappen=_utrecht_stappen()),
+                        meta={"chain": "utrecht", "chainLabel": "x"})
+        await asyncio.sleep(0.05)  # A loopt af; niemand streamt → done-unstreamed blijft staan
+        while store.actieve_status() is None:
+            await asyncio.sleep(0.02)
+
+        b = store.start(lambda: agent.ScriptedAgent(FakeMcpClient(),
+                                                    stappen=_utrecht_stappen()),
+                        meta={"chain": "breda", "chainLabel": "y"})
+        # B is echt actief (in _queues) — status moet B tonen, niet de oude A
+        assert store.actieve_status()["chain"] == "breda"
+        assert store.actieve_status()["sessionId"] == b
+
+        # B laat aflopen; nog geen van beide gestreamd → nieuwste (B) wint
+        while store.actieve_status() is None:
+            await asyncio.sleep(0.02)
+        assert store.actieve_status()["chain"] == "breda"
+
+    asyncio.run(scenario())
+
+
 def test_replay_op_afgeronde_sessie_levert_volledige_historie():
     async def scenario():
         store = agent.SessionStore()
