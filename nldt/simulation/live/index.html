@@ -125,6 +125,7 @@ async function start() {
 
 const elBanner = document.getElementById("status-banner");
 let bannerTimer = null;
+let bannerActief = null;    // laatst getoonde status-snapshot, zodat step_started de banner kan verversen
 
 function koppel(es) {
   for (const naam of ["step_started", "tool_result", "layer_ready", "run_done"]) {
@@ -144,6 +145,7 @@ function koppel(es) {
 }
 
 function toonBanner(actief) {
+  bannerActief = actief;
   elBanner.style.display = "block";
   const tick = () => {
     const wacht = Math.max(0, Math.round(Date.now() / 1000 - actief.updatedAt));
@@ -158,6 +160,7 @@ function toonBanner(actief) {
 }
 
 function verbergBanner() {
+  bannerActief = null;
   elBanner.style.display = "none";
   if (bannerTimer) { clearInterval(bannerTimer); bannerTimer = null; }
 }
@@ -188,7 +191,16 @@ async function checkLopend() {
 checkLopend();
 
 function verwerk(naam, data) {
-  if (naam === "step_started") voegStapToe(data);
+  if (naam === "step_started") {
+    voegStapToe(data);
+    if (elBanner.style.display === "block" && bannerActief) {
+      bannerActief.stepIndex = data.index;
+      bannerActief.stepLabel = data.label;
+      bannerActief.updatedAt = Date.now() / 1000;
+      const stap = "stap " + (data.index + 1) + ": " + (data.label || "");
+      elBanner.textContent = "⏳ " + (bannerActief.chainLabel || bannerActief.chain) + " loopt — " + stap + " · wacht 0 s";
+    }
+  }
   else if (naam === "tool_result") zetResultaat(data);
   else if (naam === "layer_ready") voegLaagToe(data);
   else if (naam === "error") toonFout(data);
