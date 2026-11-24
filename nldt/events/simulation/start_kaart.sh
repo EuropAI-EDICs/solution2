@@ -11,6 +11,9 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
+LIVE=0
+if [ "${1:-}" = "--live" ]; then LIVE=1; shift; fi
+
 PY="${PYTHON:-python3}"
 URL="http://localhost:8080/kaart.html"
 
@@ -25,6 +28,15 @@ else
     sleep 0.3
   done
   echo "[kaart] server gestart (pid $(cat /tmp/nldt-kaart-server.pid), log /tmp/nldt-kaart-server.log)"
+fi
+
+if [ "$LIVE" = "1" ]; then
+  echo "[kaart] live-server starten: $PY kaart_server.py $*"
+  ( sleep 2
+    if [ "${NO_OPEN:-0}" != "1" ] && command -v open >/dev/null 2>&1; then
+      open "$URL"
+    fi ) &
+  exec "$PY" kaart_server.py "$@"
 fi
 
 echo "[kaart] simulatie starten: $PY kaart_demo.py $*"

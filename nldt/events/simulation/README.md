@@ -45,6 +45,18 @@ Een complete simulatie die demonstreert hoe MCP Events werken in de praktijk voo
 
 ## 🗺️ Zelf draaien: simulatie + events op de kaart
 
+**Interactief (aanbevolen):** start de live-server en bedien alles met
+knoppen op de kaart — start/pauze, tempo, scenario wisselen en een piekbui:
+
+```bash
+cd nldt/events/simulation
+./start_kaart.sh --live                 # rain-scenario, tempo 60×
+./start_kaart.sh --live --scenario storm --speed 120
+```
+
+De pagina op http://localhost:8080 pollt de simulatiestatus elke 2 s;
+geen terminal nodig nadat de server draait.
+
 De snelste manier om zelf te starten (alleen Python-stdlib nodig):
 
 ```bash
@@ -65,6 +77,7 @@ Handmatig kan hetzelfde met:
 ```bash
 cd nldt
 python3 events/simulation/kaart_demo.py --help          # opties (scenario, rondes, ...)
+python3 events/simulation/kaart_server.py --help        # interactieve live-server
 python3 events/simulation/server.py                     # kaart serveren op :8080
 open http://localhost:8080/kaart.html                   # kaart bekijken
 ```
