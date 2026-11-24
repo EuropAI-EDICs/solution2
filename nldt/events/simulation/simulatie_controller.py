@@ -143,13 +143,12 @@ class SimulatieController:
         return self.ronde
 
     def start(self) -> None:
-        """Start de simulatieloop in een eigen thread (idempotent)."""
+        """Start de simulatieloop in een eigen thread (idempotent;
+        herstart na crash of pauze)."""
         with self._lock:
-            if self._draait:
+            if self._draait and self._thread and self._thread.is_alive():
                 return
             self._draait = True
-        if self._thread and self._thread.is_alive():
-            return
         self._thread = threading.Thread(target=self._loop, daemon=True)
         self._thread.start()
 
@@ -199,7 +198,10 @@ class SimulatieController:
                 with self._lock:
                     if not self._draait:
                         return
-                await self.step()
+                try:
+                    await self.step()
+                except Exception:  # noqa: BLE001 — mislukte ronde doodt de loop niet
+                    logger.exception("simulatieronde faalde")
                 with self._lock:
                     if not self._draait:
                         return

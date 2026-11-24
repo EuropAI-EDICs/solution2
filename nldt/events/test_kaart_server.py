@@ -72,6 +72,44 @@ def test_start_en_pause(controller):
     assert controller.snapshot()["ronde"] == ronde, "ronde liep door na pauze"
 
 
+def test_loop_overleeft_crash_in_ronde(controller, monkeypatch):
+    oorspronkelijk = controller.step
+    pogingen = {"n": 0}
+
+    async def step_soms_crash():
+        pogingen["n"] += 1
+        if pogingen["n"] <= 2:
+            raise RuntimeError("gesimuleerde ronde-crash")
+        return await oorspronkelijk()
+
+    monkeypatch.setattr(controller, "step", step_soms_crash)
+    controller.start()
+    assert _wacht_tot(lambda: controller.snapshot()["ronde"] >= 1), \
+        "loop herstelde niet na ronde-crash"
+    controller.pause()
+
+
+def test_start_herstart_na_crash(controller, monkeypatch):
+    oorspronkelijk = controller.step  # gebonden methode, bewaard vóór de patch
+
+    async def _fatale_crash():
+        # BaseException ontsnapt aan de try/except in _loop en doodt de
+        # thread deterministisch — precies het scenario waarin start()
+        # vroeger een no-op bleef.
+        raise KeyboardInterrupt("fatale crash")
+
+    monkeypatch.setattr(controller, "step", _fatale_crash)
+    controller.start()
+    assert _wacht_tot(lambda: controller._thread is not None
+                      and not controller._thread.is_alive()), "thread overleefde crash"
+    assert controller.snapshot()["draait"] is True
+    controller.start()  # moet nu herstarten (oude bug: no-op)
+    monkeypatch.setattr(controller, "step", oorspronkelijk)
+    assert _wacht_tot(lambda: controller.snapshot()["ronde"] >= 1), \
+        "herstart na crash startte geen nieuwe ronde"
+    controller.pause()
+
+
 def test_tempo_grenzen(controller):
     with pytest.raises(FoutArgument):
         controller.set_tempo(0)
@@ -147,6 +185,26 @@ def _post(url: str, body: dict | None = None):
             return r.status, json.loads(r.read().decode())
     except urllib.error.HTTPError as exc:
         return exc.code, json.loads(exc.read().decode())
+
+
+def _post_raw(url: str, data: bytes):
+    req = urllib.request.Request(
+        url, data=data, headers={"content-type": "application/json"}
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=5) as r:
+            return r.status, json.loads(r.read().decode())
+    except urllib.error.HTTPError as exc:
+        return exc.code, json.loads(exc.read().decode())
+
+
+def test_garbage_input_geeft_400(server):
+    status, body = _post(server + "/api/tempo", {"value": "abc"})
+    assert status == 400 and "error" in body
+    status, body = _post_raw(server + "/api/tempo", b"null")
+    assert status == 400
+    status, body = _post_raw(server + "/api/tempo", b"[]")
+    assert status == 400
 
 
 def test_get_pagina_en_state(server):

@@ -27,8 +27,6 @@ from simulatie_controller import (  # noqa: E402
     SimulatieController,
 )
 
-# Wordt vervangen door de volledige pagina in de volgende taak. De placeholder
-# noemt 'api/state' zodat de smoke-test op de pagina alvast groen is.
 LIVE_HTML = """<!doctype html>
 <html lang="nl"><head>
 <meta charset="utf-8">
@@ -249,10 +247,14 @@ class _KaartHandler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def _body(self) -> dict:
-        length = int(self.headers.get("Content-Length", 0))
+        length_raw = self.headers.get("Content-Length", "0")
+        length = int(length_raw) if str(length_raw).isdigit() else 0
         if length == 0:
             return {}
-        return json.loads(self.rfile.read(length).decode())
+        parsed = json.loads(self.rfile.read(length).decode())
+        if not isinstance(parsed, dict):
+            raise FoutArgument("body moet een JSON-object zijn")
+        return parsed
 
     def do_GET(self):
         if self.path in ("/", "/kaart", "/kaart.html"):
@@ -283,7 +285,7 @@ class _KaartHandler(BaseHTTPRequestHandler):
             self._json({"error": str(exc)}, status=400)
         except BuiActief as exc:
             self._json({"error": str(exc)}, status=409)
-        except (json.JSONDecodeError, TypeError) as exc:
+        except (json.JSONDecodeError, TypeError, ValueError) as exc:
             self._json({"error": f"ongeldige body: {exc}"}, status=400)
 
     def log_message(self, fmt, *args):  # stil op de console
