@@ -1,0 +1,17 @@
+node_modules/
+dist/
+
+# Gevendor'de data (groot; opnieuw te bouwen met tools/bouw_bron.py en tools/haal_wasm_op.py)
+public/bron/
+public/wasm/
+
+# de data/ van de root-gitignore hier weer toelaten: de provenance-manifests horen in git
+!data/
+data/dso-cache/
+
+# DSO-cache van de live proxy (tools/dso_proxy.py)
+data/dso-cache/
+
+# Lokaal
+.DS_Store
+*.log
