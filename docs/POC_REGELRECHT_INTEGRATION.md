@@ -49,6 +49,35 @@ Gherkin-scenario's per wet. De belangrijkste bouwstenen:
   Rust-engine zit niet in de pipeline; er is geen upstream corpus-PR.
 - Ontwerp: [`2026-10-25-normcard-formalizer-regelrecht-design.md`](superpowers/specs/2026-10-25-normcard-formalizer-regelrecht-design.md).
 
+## Op schaal vertalen: de draft-conversions-route bovenop de templates
+
+De `full_export`-formalisering is bewust conservatief: deterministische templates
+met cite-or-abstain. Dat garandeert herhaalbaarheid en herleidbaarheid, maar
+geeft de dekking een plafond (Eindhoven 567/1.074; Utrecht 60/427) — wat niet op
+een template past blijft tekst-only. De volgende trap is de **vertaal-route op
+schaal** die RegelRecht zelf al als `draft-conversions` hanteert en het position
+paper *Rules as Executed* (Hotting & Schuth, 2026, sectie 5.3) beschrijft: een
+publicerende agent vertaalt geconsolideerde regelingen bepaling-voor-bepaling,
+met:
+
+- **terugwaartse controle**: elk element van de machine-readable sectie
+  herleidt naar een zin in de letterlijke tekst — de bestaande
+  verbatim-grounding-discipline uit de PoC-keten, nu als poort;
+- **BDD-scenario's als testbed**: getrokken uit de MvT/werktuiglijke
+  voorbeelden en de bestaande Gherkin-conventie;
+- **fidelity-audit en drift-check**: of de juiste versie/datum vertaald wordt
+  en of de output de tekst dekt;
+- **annotatie i.p.v. smokkel**: open normen en discretiebepalingen ("naar het
+  oordeel van", "in redelijkheid") worden als onvertaalbaar gemarkeerd, nooit
+  ingevuld;
+- **adoptie als poort**: de output is een draft; hij wordt pas operationeel
+  als het bevoegd gezag hem aanneemt als gepubliceerde interpretatie — de
+  MC-6-discipline blijft onverkort.
+
+De deterministische templates blijven de eerste trap en de referentie; de
+vertaal-route opent de rest van de dekking zonder de onthoudings-regel los te
+laten.
+
 ## Waarom de PoC's en RegelRecht elkaar aanvullen
 
 RegelRecht en de PoC's zijn elkaars spiegelbeeld:
@@ -190,7 +219,13 @@ PR-goedkeuring van RegelRecht is de natuurlijke mens-op-de-knoppen-instantie.
 **Fase 3 — na de omzetting: het eindplaatje.** Als het tijdelijk deel leeg
 is (alle 311 bronregels omgezet of vervallen), is het hele omgevingsplan
 uitvoerbaar: puntvragen van burger tot vergunningscheck met uitlegbare
-trail, geo-feiten via de werkingsgebieden-GIO's. De
+trail, geo-feiten via de werkingsgebieden-GIO's. Vanaf dat moment gelden de
+twee bindings-principes uit *Rules as Executed*: de formalized sectie is pas
+operationeel na **adoptie** door het bevoegd gezag (als gepubliceerde
+interpretatie, met lokale discretie als gepubliceerde variant), en elke
+uitkomst in echte besluitvorming wordt **geattesteerd** vastgelegd — welke
+spec-versie op welke inputs draaide; afwijking uitsluitend met grond en
+bevoegdheid (art. 4:84 Awb). De
 `werkingsgebiedRef`-placeholder (MC-11) lost op via exact het geo-feittype
 uit Utrecht-fase 4: een GIO van het omgevingsplan als externe input. Daarmee
 sluiten de twee PoC's op één RegelRecht-aansluiting aan: Eindhoven levert de

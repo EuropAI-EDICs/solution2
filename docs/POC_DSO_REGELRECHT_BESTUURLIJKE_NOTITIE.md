@@ -3,8 +3,8 @@
 | | |
 |---|---|
 | **Voor wie** | Bestuur en directie (gemeente Eindhoven, provincie Utrecht, GI-beraad / programmaraden) |
-| **Datum** | 19 oktober 2026 · concept voor bespreking |
-| **Bronnen** | [POC_REGELRECHT_INTEGRATION.md](POC_REGELRECHT_INTEGRATION.md), [POC_BESTUURLIJKE_SAMENVATTING.md](POC_BESTUURLIJKE_SAMENVATTING.md), technische run: `nldt/simulation/regelrecht/dso_overlap/` |
+| **Datum** | 19 oktober 2026 · herzien 19 november 2026 · concept voor bespreking |
+| **Bronnen** | [POC_REGELRECHT_INTEGRATION.md](POC_REGELRECHT_INTEGRATION.md), [POC_BESTUURLIJKE_SAMENVATTING.md](POC_BESTUURLIJKE_SAMENVATTING.md), [MAPPING_DSO_NAAR_REGELRECHT.md](MAPPING_DSO_NAAR_REGELRECHT.md), position paper *Rules as Executed* (Hotting & Schuth, 2026), technische run: `nldt/simulation/regelrecht/dso_overlap/` |
 
 ---
 
@@ -49,6 +49,14 @@ Ter duiding — over het **hele** instrument (niet alleen wat op één punt valt
 
 Zonder laag 2 gooit AI DSO-tekst en creativiteit door elkaar. Met laag 2 krijgen scenario's een **scorecard**: wat al hard sneuvelt, wat open blijft, en wat de mens moet wegen.
 
+## Waar dit naartoe: één gebonden artefact
+
+De driedeling hierboven lost de rolverdeling op; het position paper *Rules as Executed* (Hotting & Schuth, 2026) scherpt het einddoel aan. De juridische regel, de toepasbare regel in het loket en de regel in het zaaksysteem van het bevoegd gezag zijn vandaag drie handgehouden vertalingen van hetzelfde, zonder gedeelde bron — niets garandeert dat de burger dezelfde regel tegenkomt als de ambtenaar toetst. Machine-leesbare regelgeving levert pas bestuurlijke waarde als specificatie, publicatie en executie **één gebonden artefact** vormen. Drie principes volgen daaruit voor de verdere uitbouw:
+
+1. **Adoptie.** Een formalisering is een draft totdat het bevoegd gezag hem aanneemt als zijn gepubliceerde interpretatie. Lokale discretie wordt dan zichtbaar als gepubliceerde variant op die interpretatie — bestrijdbaar, in plaats van onzichtbaar verschil in de code.
+2. **Binding en attestatie.** Als de toets in de echte besluitvorming meeweegt, registreert elk besluit welke spec-versie op welke inputs draaide; afwijken van de berekende uitkomst blijft mogelijk, maar wordt vastgelegd met grond en bevoegdheid (zoals de evenredigheidsafwijking van art. 4:84 Awb).
+3. **Lezers.** Publicatie zonder lezers verandert niets: de uitlegbare trace is her-executieerbaar door de ontvanger van een besluit — burger, rechter, auditor (de WASM-engine van RegelRecht maakt dat technisch mogelijk).
+
 ## Voordeel bij AI-scenario's
 
 Bestuurlijk levert dit vijf concrete voordelen:
@@ -56,7 +64,7 @@ Bestuurlijk levert dit vijf concrete voordelen:
 1. **Rolverdeling.** AI mag ruimte, tijd en ontwerpvarianten voorstellen. De formaliseerbare regels leveren daarna een herhaalbaar oordeel. De LLM formuleert geen “mag het?”-antwoord over wetstekst.
 2. **Snellere filter.** Voorstellen die al op formalized artikelen afketsen, hoeven niet verder te worden “beleden” in een narratief. Ambtelijke en bestuurlijke aandacht gaat naar echte afwegingen.
 3. **Vergelijkbare scenario's.** Twee AI-paden (jaar A vs B, variant X vs Y) worden op dezelfde feiten en dezelfde engine afgezet. Verschillen komen uit de mutatie, niet uit een andere formulering van dezelfde wet.
-4. **Weerbare uitleg.** Scenario-rapporten kunnen artikelnummer + reken-trace tonen naast het voorstel — sterker bij bezwaar, audit en dualiteitscontrole dan een gegenereerde samenvatting van plekinfo.
+4. **Weerbare uitleg.** Scenario-rapporten kunnen artikelnummer + reken-trace tonen naast het voorstel — sterker bij bezwaar, audit en dualiteitscontrole dan een gegenereerde samenvatting van plekinfo. Omdat de trace her-executieerbaar is, kan de ontvanger van een besluit (burger, rechter, auditor) de rekening zelf nalopen; een latere koppeling met het Algoritmeregister ligt in het verlengde.
 5. **Eerlijke dekking.** Waar coverage laag is (zoals Domplein: ~6%), is dat zichtbaar. AI-verkenning daar blijft gelabeld als *onthouding*, niet als *toegestaan*. Dat voorkomt schijnzekerheid.
 
 **Samengevat:** AI verkent het ontwerpruimte; RegelRecht op de DSO-hit maakt van een deel daarvan een deterministische toets — zodat scenario's vergelijkbaar, uitlegbaar en niet “juridisch klinkend maar verzonnen” worden.
@@ -92,9 +100,11 @@ Bestuurlijk levert dit vijf concrete voordelen:
 
 1. **Ken de driedeling annotatie / toets / verkenning toe** als uitgangspunt voor AI-scenario's in de omgevingswet-praktijk.
 2. **Accepteer “onthouding” als volwaardig resultaat** — liever zichtbaar niet-rekenbaar dan een verzonnen besluit.
-3. **Geef mandaat voor de volgende technische stap:** de geleverde end-to-end-keten (DSO-feiten → RegelRecht-trace → voorstel-scorecard + kantelpunt-sweep) uitbreiden naar meer bestuurlijk herkenbare use-cases en meer instrumenten (zonevraag Utrecht art. 5.3; andere gemeenten).
+3. **Geef mandaat voor de volgende technische stap:** de geleverde end-to-end-keten (DSO-feiten → RegelRecht-trace → voorstel-scorecard + kantelpunt-sweep) uitbreiden naar meer bestuurlijk herkenbare use-cases en meer instrumenten (zonevraag Utrecht art. 5.3; andere gemeenten) — en de formalisering inzetten als **diagnostiek op het corpus**: uiteenlopende invulling van hetzelfde begrip tussen regelingen, onbereikbare regeltakken en volgordegevoeligheid worden machinaal zichtbaar en leveren de verbeteragenda.
 4. **Regel productie-DSO-toegang** waar nodig voor vergelijking met wat burgers en ambtenaren in het loket zien.
-5. **Blijf bijdragen aan RegelRecht** (MinBZK): lokale regelgeving in het landelijke corpus vergroot hergebruik tussen overheden.
+5. **Blijf bijdragen aan RegelRecht** (Nederlandse Digitale Dienst; voorheen MinBZK): lokale regelgeving in het landelijke corpus vergroot hergebruik tussen overheden.
+6. **Adoptie als juridische stap.** Leg vast dat een formalisering een draft blijft totdat het bevoegd gezag hem aanneemt als gepubliceerde interpretatie van het instrument — en dat lokale discretie dan als gepubliceerde variant daarop zichtbaar wordt.
+7. **Bindingsprincipe: attestatie per besluit.** Zodra de toets in de echte besluitvorming meeweegt, registreert elk besluit welke spec-versie op welke inputs draaide; een afwijking van de berekende uitkomst blijft mogelijk maar wordt vastgelegd met grond en bevoegdheid (art. 4:84 Awb). Zo wordt de specificatie geen parallelle waarheid naast het besluit, maar het verantwoorde onderdeel ervan.
 
 ## Risico's en beheersing
 
@@ -104,7 +114,8 @@ Bestuurlijk levert dit vijf concrete voordelen:
 | Overclaimen van coverage | Percentages per locatie + status formalized/unmatched in elk rapport |
 | AI die open normen invult | Geen `machine_readable` zonder template; open norm → onthouding |
 | Afhankelijkheid van API-sleutels / omgeving (PRE vs prod) | Keys buiten de repo; omgeving en sha256 van responses in het rapport |
-| Verouderde export t.o.v. actuele consolidatie | Tijdreisparameters DSO vastleggen; periodieke her-export van instrument-YAML |
+| Verouderde export t.o.v. actuele consolidatie | Tijdreisparameters DSO vastleggen; bij consolidatiestappen de wId-delta tegen de instrument-YAML toetsen en de `machine_readable`-sectie als verouderd markeren tot her-formalisering (binding), met periodieke her-export als vangnet |
+| Afwijken van het rekenresultaat zonder registratie | Attestatie per besluit: spec-versie + inputs vastgelegd; afwijking uitsluitend met grond en bevoegdheid (art. 4:84 Awb) |
 
 ## Bijlagen (technisch)
 
@@ -115,3 +126,4 @@ Bestuurlijk levert dit vijf concrete voordelen:
 - Alles in de data lake: `bronze/<poc>/dso-uitwisselpakket`, `silver/<poc>/dso-presenteren`, `silver/<poc>/regelrecht-export`, `gold/<poc>/regelrecht-runs` (sync via `nldt/scripts/lake_sync.py --poc eindhoven --poc utrecht`)
 - Aanroep: `python -m nldt.simulation.regelrecht.dso_overlap.compare --instruments eindhoven,utrecht --pakket` (sleutels in `.env`); index + toets: `python -m nldt.simulation.regelrecht.tpod --instruments eindhoven,utrecht --toets` (offline)
 - Integratieanalyse RegelRecht: [POC_REGELRECHT_INTEGRATION.md](POC_REGELRECHT_INTEGRATION.md)
+- Overkoepelende positienotitie (bestuurlijk): [POSITIE_NOTITIE_WENDBARE_WETSUITVOERING.md](POSITIE_NOTITIE_WENDBARE_WETSUITVOERING.md)
